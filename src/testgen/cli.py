@@ -87,5 +87,27 @@ def llm_ping(agent: str = "generateur") -> None:
     console.print(f"Budget : {budget.appels}/{budget.max_appels} appels | trace -> {fichier_trace()}")
 
 
+@app.command("mcp-demo")
+def mcp_demo(task: str = "HumanEval_0") -> None:
+    """Démo de l'étape 7 : serveur testlab lancé en stdio, tools/call sur les tests manuels."""
+    from testgen import mcp_client
+    from testgen.schemas import GeneratedTest
+
+    outils = mcp_client.client()
+    console.print(f"Tools du serveur : {outils.lister_outils()}")
+    console.print(f"source://{task} : {len(outils.lire(f'source://{task}').splitlines())} lignes")
+    tests = [GeneratedTest(nom="test_vide", intention="liste vide",
+                           code="def test_vide():\n    assert has_close_elements([], 1.0) is False\n"),
+             GeneratedTest(nom="test_proches", intention="deux éléments proches",
+                           code="def test_proches():\n    assert has_close_elements([1.0, 1.1], 0.5) is True\n")]
+    r = outils.appeler("run_tests", {"task_id": task, "tests": [t.model_dump() for t in tests]})
+    console.print(f"run_tests : valides {r['rapport']['valides']}")
+    lacunes = outils.appeler("get_coverage_gaps", {"task_id": task, "tests": [t.model_dump() for t in tests]})
+    console.print(f"get_coverage_gaps : branches manquantes {lacunes['branches_manquantes']}")
+    m = outils.appeler("run_mutants", {"task_id": task, "tests": [t.model_dump() for t in tests]})
+    survivants = [x["description"] for x in m["mutants"] if not m["tueurs"][x["id"]]]
+    console.print(f"run_mutants : score {m['score']:.0%}, survivants : {survivants}")
+
+
 if __name__ == "__main__":
     app()

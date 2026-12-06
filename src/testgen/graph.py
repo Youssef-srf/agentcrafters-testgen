@@ -18,10 +18,9 @@ import time
 
 from langgraph.graph import END, START, StateGraph
 
-from testgen import config
+from testgen import config, mcp_client
 from testgen.agents import analyste, critique, executeur, generateur, superviseur
 from testgen.configurations import ResultatConfiguration, _completer
-from testgen.execution import executer_suite
 from testgen.filtre import EtatSuite, decider
 from testgen.llm import Budget, BudgetEpuise, ErreurSortieLLM
 from testgen.state import EtatGraphe
@@ -103,7 +102,7 @@ def noeud_executeur(s: EtatGraphe) -> dict:
     a_executer = s.get("candidats", []) + s.get("a_reexecuter", [])
     if not a_executer:
         return {"candidats_executes": [], "historique": [{"evenement": "executeur", "tour": s["tour"], "tests": 0}]}
-    rapport = executeur.executer(s["tache"].source, s["totaux"], s["etat"].acceptes, a_executer, s["etat"].apports)
+    rapport = executeur.executer(s["tache"], s["totaux"], s["etat"].acceptes, a_executer, s["etat"].apports)
     nouveaux_valides = [t.nom for t in a_executer if t.nom in rapport.valides]
     return {"rapport": rapport, "candidats_executes": a_executer, "candidats": [], "a_reexecuter": [],
             "historique": [{"evenement": "executeur", "tour": s["tour"], "tests": len(a_executer),
@@ -212,7 +211,7 @@ def executer_graphe(nom: str, tache: Tache, repetition: int = 0) -> ResultatConf
     graphe = construire_chaine() if nom.endswith("chaine") else construire_superviseur()
     initial: EtatGraphe = {
         "tache": tache, "configuration": nom, "avec_mutants": nom.startswith("E"), "repetition": repetition,
-        "budget": budget, "totaux": executeur.mesurer_totaux(tache.source), "tour": 0, "plan": [],
+        "budget": budget, "totaux": executeur.mesurer_totaux(tache), "tour": 0, "plan": [],
         "position": 0, "etat": EtatSuite(), "tests_generes": 0, "sans_progres": 0, "arret": "", "historique": [],
     }
     final = graphe.invoke(initial, {"recursion_limit": RECURSION_LIMIT})
@@ -223,4 +222,4 @@ def executer_graphe(nom: str, tache: Tache, repetition: int = 0) -> ResultatConf
                                 tests=acceptes, tests_generes=final.get("tests_generes", 0),
                                 suite_verte=bool(acceptes), tours=final.get("tour", 0),
                                 arret=final.get("arret", ""), historique=final.get("historique", []))
-    return _completer(res, executer_suite(tache.source, acceptes), budget, debut)
+    return _completer(res, mcp_client.executer_suite(tache, acceptes), budget, debut)

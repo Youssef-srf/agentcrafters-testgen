@@ -38,7 +38,7 @@ class Mutant(BaseModel):
     operateur: str     # un des OPERATEURS
     ligne: int
     description: str   # ex. "comparaison l.9 : `distance < threshold` -> `distance <= threshold`"
-    source: str        # code complet du mutant
+    source: str = ""   # code complet du mutant (non transmis aux agents par le serveur MCP)
     diff: str          # diff unifié avec le code d'origine
 
 

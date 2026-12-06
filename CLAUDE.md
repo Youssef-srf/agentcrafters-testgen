@@ -128,6 +128,11 @@ agentcrafters-testgen/
   4 jugements + 2 réparations max par tour, pour tenir dans 12 appels.
 - Exécuteur : apport PROPRE de chaque test (couverture du test seul, mode `par_test` du runner ; mutants qu'il tue).
 - Mesure finale de D/E identique à A/B/C : la suite acceptée est réexécutée et mutée en entier.
+- Étape 7 : l'orchestrateur n'appelle plus le bac à sable ; `mcp_client.py` lance le serveur `testlab` en
+  sous-processus stdio et passe par `tools/call` (`get_coverage_gaps`, `run_tests`, `run_mutants`). Le serveur
+  prend un `task_id` (jamais de code), lit la tâche via `tasks.py` et n'expose que `source://` et `spec://`.
+  Les prompts MCP `generer_tests` / `critiquer_test` rendent les mêmes gabarits que ceux des agents.
+  Preuve testée : avec `_executer_conteneur` interdit dans le processus orchestrateur, la configuration B fonctionne.
 
 ## Commandes
 
@@ -147,6 +152,8 @@ uv run python -m eval.estimation           # estimation appels / durée des camp
 uv run python -m eval.run_campaign --configs A,B,C --partie dev   # démo étape 5 (reprise : relancer la même commande)
 uv run python -m eval.relire_traces --campagne dev_ABC_gemma --n 20  # relecture de 20 appels LLM
 uv run python -m eval.run_campaign --configs D,E,E-chaine --partie dev   # étape 6 (D, E superviseur, E en chaîne)
+uv run testgen mcp-demo         # démo étape 7 : serveur testlab en stdio, tools/call
+uv run python -m testgen.mcp_server.server   # serveur MCP seul (stdio), pour un client externe
 uv run pytest -m "not reseau"   # tests sans appel réel à l'API
 ```
 

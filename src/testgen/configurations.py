@@ -17,8 +17,8 @@ import time
 
 from pydantic import BaseModel
 
-from testgen import config, prompts
-from testgen.execution import RapportSuite, executer_suite
+from testgen import config, mcp_client, prompts
+from testgen.execution import RapportSuite
 from testgen.llm import Budget, BudgetEpuise, ErreurSortieLLM, appeler_structure
 from testgen.sandbox import Couverture
 from testgen.schemas import GeneratedTest, SuiteGeneree
@@ -149,7 +149,7 @@ def configuration_A_ou_B(nom: str, tache: Tache, repetition: int = 0) -> Resulta
     except ErreurSortieLLM as exc:
         res.erreur, res.arret = str(exc)[:500], "sortie_invalide"
         return _completer(res, RapportSuite(), budget, debut)
-    rapport = executer_suite(tache.source, suite.tests)
+    rapport = mcp_client.executer_suite(tache, suite.tests)  # tools/call (règle 3)
     res.tests_generes = len(suite.tests)
     if nom == "A":
         res.tests = suite.tests                                   # livrée telle quelle
@@ -203,7 +203,7 @@ def configuration_C(tache: Tache, repetition: int = 0) -> ResultatConfiguration:
         nouveaux = renommer_collisions(suite.tests, {t.nom for t in valides}, tour)
         res.tests_generes += len(nouveaux)
         candidats = valides + nouveaux
-        rapport = executer_suite(tache.source, candidats)
+        rapport = mcp_client.executer_suite(tache, candidats)  # tools/call (règle 3)
         valides = [t for t in candidats if t.nom in rapport.valides]
         echecs = [(t, rapport.messages.get(t.nom, "")) for t in nouveaux if t.nom not in rapport.valides]
         res.tours = tour
