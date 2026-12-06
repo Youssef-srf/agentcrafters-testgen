@@ -120,7 +120,13 @@ uv run python -m eval.split     # (re)génère eval/split.json (graine 42, déj�
 uv run python -m eval.verifier_taches --partie dev   # démo étape 2 -> results/verification_dev.csv
 uv run testgen mutants HumanEval_0 --diffs            # liste des mutants d'une tâche
 uv run python -m eval.mutation_origine --partie dev  # démo étape 3 -> results/mutation_origine_dev.csv
+uv run testgen llm-ping         # démo étape 4 : appel Gemini puis cache, trace dans traces/
+uv run pytest -m "not reseau"   # tests sans appel réel à l'API
 ```
+
+Modèles vérifiés le 2026-12-06 avec `client.models.list()` : `gemini-3.5-flash-lite` (générateur),
+`gemini-3.5-flash` (superviseur, critique). Cache : `.cache/llm_cache.sqlite` (empreinte incluant `repetition`).
+Secours sans quota : `$env:TESTGEN_FOURNISSEUR = "ollama"` (jamais pour les résultats finaux).
 
 L'image porte une empreinte de `docker/` : si `run.py` ou le Dockerfile change, `sandbox.py` refuse de
 tourner tant que `uv run testgen build-sandbox` n'a pas été relancé (les tests la reconstruisent seuls).

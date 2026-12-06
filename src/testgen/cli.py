@@ -63,5 +63,28 @@ def mutants(task: str = typer.Argument("HumanEval_0"), diffs: bool = False) -> N
             console.print(m.diff, markup=False, highlight=False)
 
 
+@app.command("llm-ping")
+def llm_ping(modele: str = config.MODELE_GENERATEUR) -> None:
+    """Démo de l'étape 4 : deux appels identiques ; le second sort du cache."""
+    from pydantic import BaseModel
+
+    from testgen import llm
+    from testgen.tracing import fichier_trace, lire_traces
+
+    class Ping(BaseModel):
+        fonction: str
+        cas_limites: list[str]
+
+    prompt = "Pour la fonction Python `has_close_elements(numbers, threshold)`, cite 3 cas limites à tester."
+    budget = llm.Budget()
+    for _ in range(2):
+        r = llm.appeler_structure("demo", modele, prompt, Ping, budget=budget)
+    t = lire_traces(fichier_trace())[-2:]
+    console.print(r.model_dump())
+    console.print(f"Appel 1 : cache={t[0]['cache']}, jetons={t[0]['jetons']}, {t[0]['duree_s']} s")
+    console.print(f"Appel 2 : cache={t[1]['cache']}, {t[1]['duree_s']} s")
+    console.print(f"Budget : {budget.appels}/{budget.max_appels} appels | trace -> {fichier_trace()}")
+
+
 if __name__ == "__main__":
     app()

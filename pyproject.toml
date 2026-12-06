@@ -41,4 +41,5 @@ testpaths = ["tests"]
 pythonpath = ["."]   # permet d'importer le paquet eval depuis les tests
 markers = [
     "docker: nécessite Docker et l'image du bac à sable",
+    "reseau: appelle réellement l'API Gemini (consomme du quota la première fois, puis cache)",
 ]
