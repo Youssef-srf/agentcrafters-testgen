@@ -42,7 +42,7 @@ INVALIDE = '{"nom": "a", "valeurs": []}'
 
 
 def appeler(**kw):
-    return llm.appeler_structure("generateur", "modele-test", "consigne", Reponse, **kw)
+    return llm.appeler_structure("generateur", "consigne", Reponse, modele="modele-test", **kw)
 
 
 def test_sortie_valide_du_premier_coup(monkeypatch, isolement):
@@ -96,7 +96,7 @@ def test_attente_exponentielle_sur_429(monkeypatch, isolement):
     faux = FauxGemini(llm.ErreurAPI(429, "quota"), llm.ErreurAPI(503, "surcharge"), VALIDE)
     monkeypatch.setattr(llm, "_gemini", faux)
     assert appeler().nom == "a"
-    assert len(attentes) == 2 and 2 <= attentes[0] < 3 and 4 <= attentes[1] < 5
+    assert len(attentes) == 2 and 4 <= attentes[0] < 5 and 8 <= attentes[1] < 9
     assert [t["type"] for t in lire_traces(isolement)] == ["attente", "attente", "llm"]
 
 
@@ -128,7 +128,38 @@ def test_appel_reel_gemini(monkeypatch):
     if not config.gemini_api_key():
         pytest.skip("GEMINI_API_KEY absente")
     r = llm.appeler_structure(
-        "test", config.MODELE_GENERATEUR,
-        "Renvoie nom='essai' et la liste des trois premiers nombres premiers.", Reponse,
+        "generateur", "Renvoie nom='essai' et la liste des trois premiers nombres premiers.", Reponse,
     )
     assert r.valeurs == [2, 3, 5]
+
+
+def test_bloc_markdown_autour_du_json_accepte(monkeypatch):
+    monkeypatch.setattr(llm, "_gemini", FauxGemini("```json\n" + VALIDE + "\n```"))
+    assert appeler().nom == "a"
+
+
+def test_schema_dans_le_prompt_si_pas_de_schema_natif(monkeypatch):
+    faux = FauxGemini(VALIDE)
+    monkeypatch.setattr(llm, "_gemini", faux)
+    appeler()  # "modele-test" n'a pas de schéma natif
+    assert "Réponds UNIQUEMENT avec un objet JSON" in faux.conversations[0][0]["texte"]
+
+
+def test_modele_deduit_de_l_agent_et_du_profil(monkeypatch):
+    monkeypatch.setenv("TESTGEN_PROFIL", "gemma")
+    assert config.modele_pour("generateur") == "gemma-4-31b-it"
+    assert config.modele_pour("critique") == "gemma-4-31b-it"
+    monkeypatch.setenv("TESTGEN_PROFIL", "gemma-26b")
+    assert config.modele_pour("generateur") == "gemma-4-26b-a4b-it"
+    monkeypatch.setenv("TESTGEN_PROFIL", "flash-lite")
+    assert config.modele_pour("generateur") == "gemini-3.5-flash-lite"
+    monkeypatch.setenv("TESTGEN_PROFIL", "inconnu")
+    with pytest.raises(ValueError):
+        config.modele_pour("generateur")
+
+
+def test_un_seul_limiteur_partage_par_tous_les_agents(monkeypatch):
+    from testgen import debit
+    monkeypatch.setenv("TESTGEN_PROFIL", "gemma")
+    limiteurs = {id(debit.limiteur(config.modele_pour(a))) for a in ("generateur", "superviseur", "analyste", "critique")}
+    assert len(limiteurs) == 1  # quotas du 31B partagés entre les quatre agents

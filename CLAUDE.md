@@ -48,9 +48,20 @@ et ne garde que les tests qui passent sur le code correct, sont jugés pertinent
 - `langgraph` 1.2.x, `pydantic` 2, `google-genai` (pas `google-generativeai`, déprécié), `mcp` v2, `docker`,
   `datasets`, `pytest`, `pytest-cov`, `pytest-timeout`, `mutmut`, `fastapi`, `httpx`, `pandas`, `matplotlib`,
   `scipy`, `typer`, `rich`.
-- Modèles Gemini (offre gratuite) : générateur sur un Flash-Lite (le TP utilise `gemini-3.5-flash-lite`),
-  superviseur et critique sur un Flash. Vérifier les noms disponibles avec `client.models.list()` et les mettre
-  dans `config.py`. Gérer les erreurs 429 par attente exponentielle.
+- Modèles (API Google AI Studio, offre gratuite), en profils dans `config.py` (`TESTGEN_PROFIL`) :
+  - profil `gemma` (principal) : `gemma-4-31b-it` pour TOUS les agents (rôles et prompts distincts).
+    Limites : 30 req/min, 16 000 jetons d'entrée/min, 14 400 req/jour, partagées entre les 4 agents
+    (un seul limiteur par modèle). Option : profil `gemma-26b` (générateur `gemma-4-26b-a4b-it`, quota séparé).
+  - **Limite à mentionner dans le rapport** : le 26B prévu pour le générateur renvoyait des 503 en continu
+    (2026-12-06), d'où un seul modèle pour tous les agents. Conséquences : le critique juge des tests écrits
+    par le même modèle (risque de complaisance, atténué car la décision d'acceptation reste du code, règle 5),
+    pas de contraste « petit générateur / gros critique », et un seul quota pour tout le système.
+  - profil `flash-lite` (secours) : générateur `gemini-3.5-flash-lite`, autres `gemini-3.1-flash-lite` (15 req/min, 500 req/jour).
+  - Un seul profil par campagne, jamais de mélange (le journal de campagne le refuse).
+  - `gemini-3.5-flash` n'a pas de quota gratuit ; les autres Flash (20 req/jour) sont inutilisables.
+  - Gemma 4 accepte `response_mime_type` JSON + `response_json_schema` (vérifié) ; sinon schéma dans le prompt.
+  - Limiteur de débit par modèle (req/min, jetons d'entrée/min, req/jour persistées) dans `debit.py`, à 90 % des limites ;
+    erreurs 429/5xx : attente exponentielle 4 s -> 64 s, 14 essais (~13 min ; les 503 arrivent en rafales sur Gemma).
 - Cache des réponses LLM par empreinte du prompt (SQLite) : une relance ne doit rien coûter.
 - Secours pour développer sans quota : Ollama `qwen2.5-coder:3b`. Jamais pour les résultats finaux.
 
@@ -58,11 +69,11 @@ et ne garde que les tests qui passent sur le code correct, sont jugés pertinent
 
 | Agent | Modèle | Sortie |
 | --- | --- | --- |
-| Superviseur | Flash | `Plan` : étapes parmi un registre fermé (`analyste`, `generateur`, `executeur`, `critique`) |
-| Analyste-Couverture | outil + Flash-Lite | liste de `TestIntent` à partir des lignes/branches manquantes et mutants survivants |
-| Générateur-Tests | Flash-Lite | `GeneratedTest` : une fonction pytest par intention |
+| Superviseur | Gemma 4 31B | `Plan` : étapes parmi un registre fermé (`analyste`, `generateur`, `executeur`, `critique`) |
+| Analyste-Couverture | outil + Gemma 4 31B | liste de `TestIntent` à partir des lignes/branches manquantes et mutants survivants |
+| Générateur-Tests | Gemma 4 31B | `GeneratedTest` : une fonction pytest par intention |
 | Exécuteur-Validation | aucun | `ExecReport` : statut x3, traces, couverture, mutants tués |
-| Critique-Pertinence | Flash | `Rubric` (6 booléens) pour un test qui passe, `Repair` pour un test qui échoue ; un test à la fois |
+| Critique-Pertinence | Gemma 4 31B | `Rubric` (6 booléens) pour un test qui passe, `Repair` pour un test qui échoue ; un test à la fois |
 
 Grille : `affirme_un_comportement`, `oracle_issu_de_la_spec`, `deterministe`, `un_seul_comportement`,
 `nom_descriptif`, `pas_de_doublon`. La somme est faite par le code.
@@ -120,12 +131,16 @@ uv run python -m eval.split     # (re)génère eval/split.json (graine 42, déj�
 uv run python -m eval.verifier_taches --partie dev   # démo étape 2 -> results/verification_dev.csv
 uv run testgen mutants HumanEval_0 --diffs            # liste des mutants d'une tâche
 uv run python -m eval.mutation_origine --partie dev  # démo étape 3 -> results/mutation_origine_dev.csv
-uv run testgen llm-ping         # démo étape 4 : appel Gemini puis cache, trace dans traces/
+uv run testgen llm-ping --agent critique   # démo étape 4 : appel réel puis cache, trace dans traces/
+uv run python -m eval.estimation           # estimation appels / durée des campagnes
 uv run pytest -m "not reseau"   # tests sans appel réel à l'API
 ```
 
-Modèles vérifiés le 2026-12-06 avec `client.models.list()` : `gemini-3.5-flash-lite` (générateur),
-`gemini-3.5-flash` (superviseur, critique). Cache : `.cache/llm_cache.sqlite` (empreinte incluant `repetition`).
+Identifiants vérifiés le 2026-12-06 avec `client.models.list()` (voir Stack). Profil : `$env:TESTGEN_PROFIL = "flash-lite"`.
+Reprise : une campagne écrit chaque unité (config, tâche, répétition) terminée dans un journal JSONL (`eval/journal.py`) ;
+relancer la même commande saute les unités faites. Quota du jour épuisé -> arrêt propre, relancer après minuit (Pacifique).
+Estimation (profil gemma, tout sur le 31B) : étape 5 ≈ 130 appels, ≥ 20 min ; campagne finale ≈ 7 000 appels
+(54 % du quota/jour), 10 M jetons d'entrée, ≥ 11,6 h (goulot : 16 000 jetons d'entrée/min), donc 1 à 2 nuits avec reprise. Cache : `.cache/llm_cache.sqlite` (empreinte incluant `repetition`).
 Secours sans quota : `$env:TESTGEN_FOURNISSEUR = "ollama"` (jamais pour les résultats finaux).
 
 L'image porte une empreinte de `docker/` : si `run.py` ou le Dockerfile change, `sandbox.py` refuse de

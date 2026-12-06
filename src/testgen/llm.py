@@ -1,20 +1,26 @@
-"""Appels LLM : sortie JSON validée par pydantic, relances, cache, jetons, backoff.
+"""Appels LLM : sortie JSON validée par pydantic, relances, cache, jetons, débit, backoff.
 
 Règle 1 : le LLM ne produit que du texte ; ce module ne l'exécute jamais.
 Règle 4 : toute sortie est validée par un modèle pydantic. En cas de
 ValidationError, l'erreur EXACTE est renvoyée au modèle, 2 fois au plus.
 Règle 9 : chaque requête produit une ligne de trace.
 
+Modèle : déduit de l'agent et du profil actif (config.modele_pour).
+JSON : si le modèle accepte un schéma natif (response_json_schema), on l'utilise ;
+sinon le schéma est écrit dans le prompt. Dans les deux cas la validation
+pydantic et les relances s'appliquent.
+Débit : chaque essai passe par le limiteur du modèle (requêtes/min, jetons
+d'entrée/min, requêtes/jour) ; les 429/5xx déclenchent une attente exponentielle.
 Cache : la réponse est stockée dans SQLite sous l'empreinte de la requête
 (fournisseur, modèle, consignes, conversation, schéma, température, répétition).
-Une relance identique ne coûte donc rien. Le numéro de `repetition` fait partie
-de l'empreinte : les 3 répétitions d'une expérience donnent 3 réponses distinctes.
+Une relance identique ne coûte rien et ne consomme pas de quota.
 """
 
 import hashlib
 import json
 import os
 import random
+import re
 import sqlite3
 import threading
 import time
@@ -24,14 +30,16 @@ from typing import TypeVar
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from testgen import config
+from testgen import config, debit
 from testgen.tracing import tracer
 
 T = TypeVar("T", bound=BaseModel)
 
 CODES_A_REESSAYER = {429, 500, 503, 504}
-MAX_ESSAIS_API = 6          # 2, 4, 8, 16, 32 s d'attente (+ aléa) entre les essais
-ATTENTE_BASE_S = 2.0
+MAX_ESSAIS_API = 14         # attentes 4, 8, 16, 32 puis 64 s (+ aléa) : ~13 min au pire (503 en rafales sur Gemma)
+ATTENTE_BASE_S = 4.0
+ATTENTE_MAX_S = 64.0
+DELAI_HTTP_S = 120          # délai maximal d'une requête HTTP au fournisseur
 
 
 class ErreurSortieLLM(Exception):
@@ -91,37 +99,71 @@ def _cache_ecrire(cle: str, texte: str, jetons: dict) -> None:
 
 
 def fournisseur() -> str:
-    """'gemini' (défaut) ou 'ollama' (développement sans quota, jamais pour les résultats)."""
+    """'gemini' (défaut : API Google, modèles Gemma et Gemini) ou 'ollama' (développement sans quota)."""
     return os.environ.get("TESTGEN_FOURNISSEUR", "gemini")
+
+
+def schema_natif(modele: str) -> bool:
+    limite = config.LIMITES.get(modele)
+    return limite.schema_natif if limite else False
+
+
+def consigne_schema(schema: dict) -> str:
+    """Consigne ajoutée au prompt quand le modèle n'accepte pas de schéma natif."""
+    return ("\n\nRéponds UNIQUEMENT avec un objet JSON conforme à ce schéma JSON, sans texte autour :\n"
+            + json.dumps(schema, ensure_ascii=False))
+
+
+def extraire_json(texte: str) -> str:
+    """Retire un éventuel bloc ```json ... ``` autour de la réponse."""
+    bloc = re.search(r"```(?:json)?\s*(.*?)```", texte, re.DOTALL)
+    return bloc.group(1).strip() if bloc else texte.strip()
 
 
 # --- Backends -------------------------------------------------------------------
 _client_gemini = None
+_verrou_client = threading.Lock()
+
+
+def _client():
+    """Client Gemini unique, créé une seule fois même si plusieurs fils démarrent en même temps.
+
+    Sans verrou, chaque fil créait son client ; les clients écrasés étaient détruits
+    par le ramasse-miettes, ce qui fermait la connexion d'un autre fil
+    (« Cannot send a request, as the client has been closed »).
+    """
+    global _client_gemini
+    from google import genai
+    from google.genai import types
+
+    with _verrou_client:
+        if _client_gemini is None:
+            if not config.gemini_api_key():
+                raise RuntimeError("GEMINI_API_KEY absente (variable d'environnement ou .env)")
+            # Sans délai explicite, une requête peut rester bloquée indéfiniment (constaté après un 503).
+            _client_gemini = genai.Client(api_key=config.gemini_api_key(),
+                                          http_options=types.HttpOptions(timeout=DELAI_HTTP_S * 1000))
+        return _client_gemini
 
 
 def _gemini(modele: str, systeme: str | None, conversation: list[dict], schema: dict,
             temperature: float) -> tuple[str, dict]:
-    global _client_gemini
-    from google import genai
     from google.genai import errors, types
 
-    if _client_gemini is None:
-        if not config.gemini_api_key():
-            raise RuntimeError("GEMINI_API_KEY absente (variable d'environnement ou .env)")
-        _client_gemini = genai.Client(api_key=config.gemini_api_key())
+    client = _client()
+    options = dict(system_instruction=systeme, temperature=temperature, response_mime_type="application/json")
+    if schema_natif(modele):
+        options["response_json_schema"] = schema
     try:
-        r = _client_gemini.models.generate_content(
+        r = client.models.generate_content(
             model=modele,
             contents=[types.Content(role=m["role"], parts=[types.Part(text=m["texte"])]) for m in conversation],
-            config=types.GenerateContentConfig(
-                system_instruction=systeme,
-                response_mime_type="application/json",
-                response_json_schema=schema,
-                temperature=temperature,
-            ),
+            config=types.GenerateContentConfig(**options),
         )
     except errors.APIError as exc:
         raise ErreurAPI(exc.code, str(exc.message)[:300]) from exc
+    except httpx.TransportError as exc:  # délai dépassé, connexion coupée : traité comme un 504
+        raise ErreurAPI(504, f"{type(exc).__name__} : {exc}"[:300]) from exc
     u = r.usage_metadata
     jetons = {
         "entree": u.prompt_token_count or 0,
@@ -150,18 +192,30 @@ def _ollama(modele: str, systeme: str | None, conversation: list[dict], schema: 
     return d["message"]["content"], {"entree": e, "sortie": s, "reflexion": 0, "total": e + s}
 
 
-def _appeler_api(modele: str, systeme: str | None, conversation: list[dict], schema: dict,
+def _appeler_api(agent: str, modele: str, systeme: str | None, conversation: list[dict], schema: dict,
                  temperature: float) -> tuple[str, dict]:
-    """Une requête au fournisseur, avec attente exponentielle sur 429 / 5xx."""
+    """Une requête au fournisseur : limiteur de débit, puis attente exponentielle sur 429 / 5xx."""
     backend = _ollama if fournisseur() == "ollama" else _gemini
+    lim = debit.limiteur(modele) if backend is _gemini else None
+    estimation = debit.estimer_jetons((systeme or "") + "".join(m["texte"] for m in conversation))
     for essai in range(MAX_ESSAIS_API):
+        reservation = None
+        if lim is not None:
+            reservation, attente_debit = lim.acquerir(estimation)
+            if attente_debit > 1:
+                tracer(agent, "attente_debit", {"jetons_estimes": estimation}, None,
+                       modele=modele, attente_s=round(attente_debit, 1))
         try:
-            return backend(modele, systeme, conversation, schema, temperature)
+            texte, jetons = backend(modele, systeme, conversation, schema, temperature)
+            if reservation is not None:
+                lim.corriger(reservation, jetons["entree"] or estimation)
+            return texte, jetons
         except ErreurAPI as exc:
             if exc.code not in CODES_A_REESSAYER or essai == MAX_ESSAIS_API - 1:
                 raise
-            attente = ATTENTE_BASE_S * 2 ** essai + random.uniform(0, 1)
-            tracer("llm", "attente", {"code": exc.code}, str(exc), modele=modele, attente_s=round(attente, 1))
+            attente = min(ATTENTE_BASE_S * 2 ** essai, ATTENTE_MAX_S) + random.uniform(0, 1)
+            tracer(agent, "attente", {"code": exc.code}, str(exc), modele=modele,
+                   essai=essai, attente_s=round(attente, 1))
             time.sleep(attente)
     raise AssertionError("inatteignable")
 
@@ -183,10 +237,10 @@ def message_erreur_validation(erreur: ValidationError) -> str:
 
 def appeler_structure(
     agent: str,
-    modele: str,
     prompt: str,
     schema: type[T],
     *,
+    modele: str | None = None,
     systeme: str | None = None,
     temperature: float = 0.2,
     budget: Budget | None = None,
@@ -194,30 +248,35 @@ def appeler_structure(
 ) -> T:
     """Demande au LLM un objet conforme à `schema` et le renvoie validé.
 
+    `modele` : par défaut, celui de l'agent dans le profil actif.
     Jusqu'à 1 + MAX_RELANCES_VALIDATION requêtes : à chaque ValidationError,
     la réponse fautive et l'erreur exacte sont ajoutées à la conversation.
     """
+    if fournisseur() == "ollama":
+        modele = config.MODELE_SECOURS_OLLAMA
+    else:
+        modele = modele or config.modele_pour(agent)
     schema_json = schema.model_json_schema()
-    conversation = [{"role": "user", "texte": prompt}]
-    modele_effectif = config.MODELE_SECOURS_OLLAMA if fournisseur() == "ollama" else modele
+    premier = prompt if schema_natif(modele) or fournisseur() == "ollama" else prompt + consigne_schema(schema_json)
+    conversation = [{"role": "user", "texte": premier}]
 
     for tentative in range(1 + config.MAX_RELANCES_VALIDATION):
         if budget is not None:
             budget.consommer(agent)
-        cle = _cle(modele_effectif, systeme, conversation, schema_json, temperature, repetition)
+        cle = _cle(modele, systeme, conversation, schema_json, temperature, repetition)
         en_cache = _cache_lire(cle)
         debut = time.monotonic()
         if en_cache:
             texte, jetons = en_cache
         else:
-            texte, jetons = _appeler_api(modele_effectif, systeme, conversation, schema_json, temperature)
+            texte, jetons = _appeler_api(agent, modele, systeme, conversation, schema_json, temperature)
             _cache_ecrire(cle, texte, jetons)
         if budget is not None:
             budget.jetons_entree += jetons.get("entree", 0)
             budget.jetons_sortie += jetons.get("sortie", 0) + jetons.get("reflexion", 0)
 
         try:
-            objet = schema.model_validate_json(texte)
+            objet = schema.model_validate_json(extraire_json(texte))
             erreur = None
         except ValidationError as exc:
             objet, erreur = None, exc
@@ -225,8 +284,8 @@ def appeler_structure(
         tracer(
             agent, "llm",
             entree={"systeme": systeme, "conversation": conversation, "schema": schema.__name__},
-            sortie_brute=texte, modele=modele_effectif, jetons=jetons,
-            cache=bool(en_cache), tentative=tentative, repetition=repetition,
+            sortie_brute=texte, modele=modele, jetons=jetons,
+            profil=config.profil_actif(), cache=bool(en_cache), tentative=tentative, repetition=repetition,
             valide=erreur is None, erreur_validation=str(erreur) if erreur else None,
             duree_s=round(time.monotonic() - debut, 2),
         )

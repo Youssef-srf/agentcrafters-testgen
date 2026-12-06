@@ -5,6 +5,7 @@ que sur le jeu de développement, jamais sur le jeu de test.
 """
 
 import os
+from typing import NamedTuple
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -30,11 +31,69 @@ SANDBOX_TIMEOUT_S = 30        # durée maximale d'un conteneur
 PYTEST_TIMEOUT_S = 5          # durée maximale d'un test (pytest-timeout)
 MUTANT_TIMEOUT_S = 10         # durée maximale de pytest sur un mutant (sinon : mutant tué)
 
-# --- Modèles LLM (vérifiés à l'étape 4 avec client.models.list()) -----------
-MODELE_GENERATEUR = "gemini-3.5-flash-lite"
-MODELE_SUPERVISEUR = "gemini-3.5-flash"
-MODELE_CRITIQUE = "gemini-3.5-flash"
+# --- Modèles LLM (identifiants vérifiés le 2026-12-06 avec client.models.list()) --
+# Un PROFIL fixe le modèle de chaque agent. Une campagne n'utilise qu'un seul
+# profil, jamais de mélange (le journal de campagne le vérifie).
+# Profil choisi par la variable d'environnement TESTGEN_PROFIL (défaut : gemma).
+PROFILS: dict[str, dict[str, str]] = {
+    # Profil principal : un seul modèle (Gemma 4 31B) pour tous les agents ; les rôles
+    # diffèrent par leurs prompts. Choix du 2026-12-06 : le 26B renvoyait des 503 en
+    # continu. Limite à mentionner dans le rapport : générateur et critique partagent
+    # le même modèle (biais d'auto-évaluation possible) et le même quota.
+    "gemma": {
+        "generateur": "gemma-4-31b-it",
+        "superviseur": "gemma-4-31b-it",
+        "analyste": "gemma-4-31b-it",
+        "critique": "gemma-4-31b-it",
+    },
+    # Option pour plus tard : générateur sur le 26B (quota distinct du 31B).
+    "gemma-26b": {
+        "generateur": "gemma-4-26b-a4b-it",
+        "superviseur": "gemma-4-31b-it",
+        "analyste": "gemma-4-31b-it",
+        "critique": "gemma-4-31b-it",
+    },
+    "flash-lite": {                              # secours (500 requêtes/jour par modèle)
+        "generateur": "gemini-3.5-flash-lite",
+        "superviseur": "gemini-3.1-flash-lite",
+        "analyste": "gemini-3.1-flash-lite",
+        "critique": "gemini-3.1-flash-lite",
+    },
+}
+PROFIL_DEFAUT = "gemma"
 MODELE_SECOURS_OLLAMA = "qwen2.5-coder:3b"   # développement sans quota uniquement
+
+
+class Limite(NamedTuple):
+    """Quota gratuit AI Studio d'un modèle."""
+    requetes_min: int
+    jetons_entree_min: int
+    requetes_jour: int
+    schema_natif: bool   # accepte response_mime_type JSON + response_json_schema
+
+
+# Limites réelles du compte (AI Studio, offre gratuite), relevées le 2026-12-06.
+LIMITES: dict[str, Limite] = {
+    "gemma-4-26b-a4b-it": Limite(30, 16_000, 14_400, schema_natif=True),
+    "gemma-4-31b-it": Limite(30, 16_000, 14_400, schema_natif=True),
+    # Jetons/min des Flash-Lite non communiqués : valeur standard de l'offre gratuite.
+    "gemini-3.5-flash-lite": Limite(15, 250_000, 500, schema_natif=True),
+    "gemini-3.1-flash-lite": Limite(15, 250_000, 500, schema_natif=True),
+}
+MARGE_DEBIT = 0.9   # on vise 90 % des limites pour ne pas frôler les 429
+
+
+def profil_actif() -> str:
+    profil = os.environ.get("TESTGEN_PROFIL", PROFIL_DEFAUT)
+    if profil not in PROFILS:
+        raise ValueError(f"profil inconnu : {profil} (choix : {', '.join(PROFILS)})")
+    return profil
+
+
+def modele_pour(agent: str) -> str:
+    """Modèle de l'agent dans le profil actif (les agents hors registre prennent le générateur)."""
+    modeles = PROFILS[profil_actif()]
+    return modeles.get(agent, modeles["generateur"])
 
 # --- Acceptation d'un test (règle 5) -----------------------------------------
 NB_EXECUTIONS_VALIDATION = 3
