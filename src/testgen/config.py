@@ -17,6 +17,7 @@ DOSSIER_DOCKER = RACINE / "docker"
 DOSSIER_TRACES = RACINE / "traces"
 DOSSIER_RESULTATS = RACINE / "results"
 DOSSIER_CACHE = RACINE / ".cache"
+FICHIER_SPLIT = RACINE / "eval" / "split.json"
 
 # --- Bac à sable (règle 2) ---------------------------------------------------
 SANDBOX_IMAGE = "testgen-sandbox:latest"
@@ -52,6 +53,7 @@ MAX_RELANCES_VALIDATION = 2
 GRAINE_SPLIT = 42
 TAILLE_DEV = 40
 TAILLE_TEST = 60
+NB_TACHES_HUMANEVAL = 164
 
 
 def gemini_api_key() -> str | None:

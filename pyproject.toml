@@ -38,6 +38,7 @@ packages = ["src/testgen"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]   # permet d'importer le paquet eval depuis les tests
 markers = [
     "docker: nécessite Docker et l'image du bac à sable",
 ]

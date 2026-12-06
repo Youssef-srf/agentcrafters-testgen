@@ -116,7 +116,12 @@ uv sync                         # installation (crée .venv avec Python 3.11.17)
 uv run testgen build-sandbox    # construit l'image testgen-sandbox:latest
 uv run pytest                   # tests du système
 uv run testgen check-sandbox    # démo étape 1 : HumanEval/0, statut x3 + couverture
+uv run python -m eval.split     # (re)génère eval/split.json (graine 42, déjà versionné)
+uv run python -m eval.verifier_taches --partie dev   # démo étape 2 -> results/verification_dev.csv
 ```
+
+Cloisonnement (règle 7) : `src/testgen/tasks.py` ne charge que `task_id, prompt, canonical_solution, entry_point`.
+La solution buggée et les tests d'origine ne sont lus que par `eval/verite_terrain.py`, jamais importé par `src/testgen`.
 
 Note : le payload est transmis au conteneur par la variable d'environnement `TESTGEN_PAYLOAD`
 (zlib + base64, 120 Ko max) et non par montage : Docker Desktop refuse les montages lancés depuis PowerShell.
