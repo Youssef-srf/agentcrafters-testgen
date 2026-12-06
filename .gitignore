@@ -19,3 +19,6 @@ traces/*.jsonl
 
 # Traces des campagnes (sous-dossiers de traces/)
 traces/**/*.jsonl
+
+# Journaux texte des campagnes lancées hors de Claude Code
+results/campagnes/*.log

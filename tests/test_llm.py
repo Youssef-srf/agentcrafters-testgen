@@ -163,3 +163,22 @@ def test_un_seul_limiteur_partage_par_tous_les_agents(monkeypatch):
     monkeypatch.setenv("TESTGEN_PROFIL", "gemma")
     limiteurs = {id(debit.limiteur(config.modele_pour(a))) for a in ("generateur", "superviseur", "analyste", "critique")}
     assert len(limiteurs) == 1  # quotas du 31B partagés entre les quatre agents
+
+
+def test_extraire_json_retire_une_cloture_isolee():
+    """Cas réel de Gemma 4 (campagne dev) : JSON valide suivi d'une clôture ``` sans ouverture."""
+    from testgen.llm import extraire_json
+    assert extraire_json('{"a": 1}\n```') == '{"a": 1}'
+    assert extraire_json('```json\n{"a": 1}') == '{"a": 1}'
+    assert extraire_json('Voici :\n```json\n{"a": 1}\n```\nFin.') == '{"a": 1}'
+    assert extraire_json('{"code": "x = 1"}') == '{"code": "x = 1"}'
+
+
+def test_relance_courte_prompt_initial_derniere_reponse_et_erreur(monkeypatch):
+    """La 2e relance ne contient pas la 1re réponse fautive : 3 messages, jamais plus."""
+    faux = FauxGemini(INVALIDE, "pas du json", VALIDE)
+    monkeypatch.setattr(llm, "_gemini", faux)
+    assert appeler().valeurs == [1]
+    deuxieme = faux.conversations[2]
+    assert [m["role"] for m in deuxieme] == ["user", "model", "user"]
+    assert deuxieme[0] == faux.conversations[0][0] and deuxieme[1]["texte"] == "pas du json"

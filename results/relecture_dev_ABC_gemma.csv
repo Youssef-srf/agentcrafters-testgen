@@ -1,0 +1,37 @@
+appel,unite,agent,tentative,type,nom,categorie,detail,verdict_manuel
+1,B_HumanEval_56_r0,generateur,2,sortie,,format,"Invalid JSON: trailing characters at line 25 column 1 [type=json_invalid, input_value='{\n  ""tests"": [\n    {\n...se""\n    }\n  ]\n}\n```', input_type=str]",format : clôture ``` après le JSON (corrigé à l'étape 9)
+2,C_HumanEval_59_r0,generateur,1,mutant,m04,mutant équivalent,retour l.12 : `return False` -> `return None`,"équivalent : is_prime n'est appelé qu'avec k >= 2, `return False` (k < 2) est inatteignable"
+2,C_HumanEval_59_r0,generateur,1,mutant,m05,mutant équivalent,constante l.12 : `return False` -> `return True`,équivalent : même ligne inatteignable (k < 2)
+2,C_HumanEval_59_r0,generateur,1,mutant,m13,mutant équivalent,retour l.15 : `return False` -> `return None`,équivalent : None est faux dans `n % j == 0 and is_prime(j)`
+2,C_HumanEval_59_r0,generateur,1,mutant,m17,mutant équivalent,constante l.17 : `largest = 1` -> `largest = 2`,équivalent sous la précondition (n > 1 non premier) : un facteur premier >= 2 écrase toujours largest
+2,C_HumanEval_59_r0,generateur,1,mutant,m19,mutant équivalent,"arithmetique l.18 : `for j in range(2, n + 1):` -> `for j in range(2, n - 1):`",équivalent sous la précondition : j = n (premier seulement si n premier) et j = n-1 (ne divise pas n > 2) ne comptent pas
+2,C_HumanEval_59_r0,generateur,1,mutant,m20,mutant équivalent,"constante l.18 : `for j in range(2, n + 1):` -> `for j in range(2, n + 2):`",équivalent : j = n+1 ne divise jamais n
+3,B_HumanEval_7_r0,generateur,0,aucun,,,aucun échec,
+4,A_HumanEval_143_r0,generateur,0,mutant,m05,mutant équivalent,constante l.26 : `flg = 1` -> `flg = 2`,équivalent : flg n'est comparé qu'à 0
+4,A_HumanEval_143_r0,generateur,0,mutant,m11,mutant équivalent,constante l.29 : `flg = 1` -> `flg = 2`,équivalent : flg n'est comparé qu'à 0
+4,A_HumanEval_143_r0,generateur,0,mutant,m17,mutant équivalent,constante l.30 : `if flg == 0 or len(word) == 2:` -> `if flg == 0 or len(word) == 3:`,"équivalent : longueurs 2 et 3 ont déjà flg == 0 (premiers), la condition `or len == 2` est redondante"
+5,B_HumanEval_139_r0,generateur,0,mutant,m03,mutant équivalent,"constante l.16 : `for i in range(1, n+1):` -> `for i in range(2, n+1):`",équivalent : l'itération i = 1 multiplie par 1
+6,C_HumanEval_135_r0,generateur,0,mutant,m05,mutant équivalent,comparaison l.15 : `if arr[i]<arr[i-1]:` -> `if arr[i] <= arr[i - 1]:`,équivalent sous la précondition (pas de doublons dans arr) : < et <= ne diffèrent qu'à l'égalité
+7,C_HumanEval_129_r0,generateur,0,mutant,m01,mutant équivalent,arithmetique l.33 : `val = n * n + 1` -> `val = n * n - 1`,"équivalent : val est toujours écrasé (la case 1 existe et a un voisin, N >= 2)"
+7,C_HumanEval_129_r0,generateur,0,mutant,m02,mutant équivalent,arithmetique l.33 : `val = n * n + 1` -> `val = (n / n) + 1`,équivalent : même raison (valeur initiale jamais lue)
+7,C_HumanEval_129_r0,generateur,0,mutant,m03,mutant équivalent,constante l.33 : `val = n * n + 1` -> `val = n * n + 2`,équivalent : même raison (valeur initiale jamais lue)
+7,C_HumanEval_129_r0,generateur,0,mutant,m07,lacune,comparaison l.38 : `if i != 0:` -> `if i == 0:`,"lacune : tué par les tests d'origine, pas par la suite générée"
+7,C_HumanEval_129_r0,generateur,0,mutant,m08,lacune,condition l.38 : `if i != 0:` -> `if not (i != 0):`,"lacune : tué par les tests d'origine, pas par la suite générée"
+7,C_HumanEval_129_r0,generateur,0,mutant,m09,lacune,constante l.38 : `if i != 0:` -> `if i != 1:`,"lacune : tué par les tests d'origine, pas par la suite générée"
+8,B_HumanEval_62_r0,generateur,0,aucun,,,aucun échec,
+9,C_HumanEval_6_r0,generateur,0,aucun,,,aucun échec,
+10,C_HumanEval_97_r0,generateur,0,aucun,,,aucun échec,
+11,B_HumanEval_156_r0,generateur,1,test,test_int_to_mini_roman_40,import,NameError: name 'it_to_mini_roman' is not defined def test_int_to_mini_roman_40(): > assert it_to_mini_roman(40) == 'xl' ^^^^^^^^^^^^^^^^ E NameError: name 'it_to_mini_roman' is not defined test_solution.py:36: NameError,import / nom : faute de frappe dans le nom de la fonction testée (NameError)
+11,B_HumanEval_156_r0,generateur,1,mutant,m06,lacune,"constante l.13 : `num = [1, 4, 5, 9, 10, 40, 50, 90,` -> `num = [1, 4, 5, 9, 10, 41, 50, 90,`","lacune : tué par les tests d'origine, pas par la suite générée"
+11,B_HumanEval_156_r0,generateur,1,mutant,m12,lacune,"constante l.14 : `100, 400, 500, 900, 1000]` -> `100, 400, 500, 901, 1000]`","lacune : tué par les tests d'origine, pas par la suite générée"
+11,B_HumanEval_156_r0,generateur,1,mutant,m19,lacune,"constante l.15 : `sym = [""I"", ""IV"", ""V"", ""IX"", ""X"", ""XL"",` -> `sym = [""I"", ""IV"", ""V"", ""IX"", ""X"", '',`","lacune : tué par les tests d'origine, pas par la suite générée"
+11,B_HumanEval_156_r0,generateur,1,mutant,m25,lacune,"constante l.16 : `""L"", ""XC"", ""C"", ""CD"", ""D"", ""CM"", ""M""]` -> `""L"", ""XC"", ""C"", ""CD"", ""D"", '', ""M""]`","lacune : tué par les tests d'origine, pas par la suite générée"
+12,C_HumanEval_129_r0,generateur,0,sortie,,format,tests.5,format : champ nom différent du nom de la fonction (relance pydantic)
+13,B_HumanEval_40_r0,generateur,1,aucun,,,aucun échec,
+14,C_HumanEval_156_r0,generateur,0,sortie,,format,"Invalid JSON: trailing characters at line 55 column 1 [type=json_invalid, input_value='{\n  ""tests"": [\n    {\n...\'""\n    }\n  ]\n}\n```', input_type=str]",format : clôture ``` après le JSON (corrigé à l'étape 9)
+15,A_HumanEval_8_r0,generateur,1,aucun,,,aucun échec,
+16,C_HumanEval_135_r0,generateur,0,aucun,,,aucun échec,
+17,A_HumanEval_40_r0,generateur,1,doublon,,,même réponse que l'appel 13 (cache),
+18,B_HumanEval_151_r0,generateur,0,mutant,m04,mutant équivalent,"comparaison l.14 : `return sum([i**2 for i in lst if i > 0 and i%2!=0 and ""."" not in str(i)])` -> `return sum([i**2 for i in lst if (i >= 0) and i%2!=0 and ""."" not in str(i)])`",équivalent : i = 0 est déjà exclu par i % 2 != 0
+19,C_HumanEval_59_r0,generateur,0,sortie,,format,"Invalid JSON: trailing characters at line 2 column 1 [type=json_invalid, input_value='{""tests"": [{""nom"": ""test...actor(14) == 7""}]}\n```', input_type=str]",format : clôture ``` après le JSON (corrigé à l'étape 9)
+20,A_HumanEval_1_r0,generateur,1,aucun,,,aucun échec,

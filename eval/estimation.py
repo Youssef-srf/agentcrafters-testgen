@@ -77,7 +77,33 @@ def afficher(titre: str, lignes: list[tuple[str, int, str, float]]) -> None:
     console.print(f"  [bold]Durée minimale (modèles en parallèle) : {max(durees.values()) / 60:.1f} h[/bold]\n")
 
 
-def main(traces: str | None = None) -> None:
+def debit_observe(campagne: str, workers: int) -> tuple[float, float]:
+    """(appels réussis par fil et par heure, essais par appel réussi) mesurés dans les traces d'une campagne.
+
+    Fenêtre : de la première à la dernière trace de chaque heure pleine d'activité (heures avec >= 5 appels).
+    """
+    from collections import Counter
+    reussis, essais = Counter(), 0
+    for fichier in (config.RACINE / "traces" / campagne).glob("*.jsonl"):
+        for t in lire_traces(fichier):
+            if t["type"] == "llm" and not t.get("cache"):
+                reussis[t["horodatage"][:13]] += 1
+            essais += t["type"] == "attente"
+    actives = [n for n in reussis.values() if n >= 5]
+    total = sum(reussis.values())
+    return (sum(actives) / len(actives) / workers if actives else 0.0), (total + essais) / max(total, 1)
+
+
+def duree_observee(appels: float, workers: int, par_fil_heure: float, essais_par_appel: float) -> str:
+    lim = config.LIMITES[config.PROFILS["gemma"]["generateur"]]
+    heures = appels / (workers * par_fil_heure)
+    # Le compteur journalier compte chaque ESSAI (503 compris) : au plus max_jour essais par jour Pacifique.
+    max_jour = lim.requetes_jour * config.MARGE_DEBIT
+    jours = appels * essais_par_appel / max_jour
+    return f"{heures:.0f} h avec {workers} fils ; {appels * essais_par_appel:.0f} essais = {jours:.1f} jour(s) de quota"
+
+
+def main(traces: str | None = None, campagne_observee: str = "dev_ABC_gemma", workers_observes: int = 4) -> None:
     if traces:
         JETONS_SUPPOSES.update({k: v for k, v in jetons_mesures(traces).items() if k in JETONS_SUPPOSES})
     console.print(f"Jetons d'entrée par appel : {json.dumps({k: round(v) for k, v in JETONS_SUPPOSES.items()})}")
@@ -97,6 +123,23 @@ def main(traces: str | None = None) -> None:
         ("E = superviseur (3 rép.)", t * 3, multi_agents, 0),
         ("E en chaîne linéaire (3 rép.)", t * 3, multi_agents, 0),
     ])
+
+    # (c) Campagne finale réelle : une PASSE = A..E et E-chaîne sur les 30 tâches test30, au débit MESURÉ.
+    par_fil, essais = debit_observe(campagne_observee, workers_observes)
+    n = config.TAILLE_TEST_FINAL
+    # Appels réels par unité, mesurés : A 1,34 (dev, relances comprises), B 0 (cache), C +1,0 (dev),
+    # D / E / E-chaîne 12 / 12 / 11,5 (essai sous Ollama, budget presque toujours atteint).
+    appels = n * (1.34 + 0 + 1.0 + 12 + 12 + 11.5)
+    jetons = n * (1_350 + 1_200 + 3 * 10_300)
+    lim = config.LIMITES[config.PROFILS["gemma"]["generateur"]]
+    sans_503 = max(appels / (lim.requetes_min * config.MARGE_DEBIT), jetons / (lim.jetons_entree_min * config.MARGE_DEBIT))
+    console.print(f"(c) Une passe de la campagne finale ({n} tâches x 6 configurations) : ~{appels:.0f} appels, "
+                  f"{jetons / 1e6:.1f} M jetons d'entrée")
+    console.print(f"  sans 503 (limites du quota) : {sans_503 / 60:.1f} h")
+    if par_fil:
+        console.print(f"  avec les 503 au débit observé sur {campagne_observee} ({par_fil:.1f} appels réussis par fil et "
+                      f"par heure, {essais:.1f} essais par appel) : "
+                      + " | ".join(duree_observee(appels, w, par_fil, essais) for w in (4, 8)))
 
 
 if __name__ == "__main__":

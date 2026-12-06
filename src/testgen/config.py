@@ -61,7 +61,8 @@ PROFILS: dict[str, dict[str, str]] = {
     },
 }
 PROFIL_DEFAUT = "gemma"
-MODELE_SECOURS_OLLAMA = "qwen2.5-coder:3b"   # développement sans quota uniquement
+# Développement sans quota uniquement (jamais pour les résultats) ; TESTGEN_MODELE_OLLAMA pour en changer.
+MODELE_SECOURS_OLLAMA = os.environ.get("TESTGEN_MODELE_OLLAMA", "qwen2.5-coder:3b")
 
 
 class Limite(NamedTuple):
@@ -113,6 +114,7 @@ MAX_RELANCES_VALIDATION = 2
 GRAINE_SPLIT = 42
 TAILLE_DEV = 40
 TAILLE_TEST = 60
+TAILLE_TEST_FINAL = 30   # campagne finale : 30 tâches tirées parmi les 60 de test (graine 42), partie « test30 »
 NB_TACHES_HUMANEVAL = 164
 
 

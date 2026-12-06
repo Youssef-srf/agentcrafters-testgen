@@ -30,7 +30,7 @@ et ne garde que les tests qui passent sur le code correct, sont jugés pertinent
 3. Les actions sur le code passent par le serveur MCP `testlab` (SDK `mcp` v2, classe `MCPServer`).
    À partir de l'étape 7, l'orchestrateur ne lance plus aucun conteneur lui-même.
 4. Toute sortie de LLM est validée par un modèle pydantic ; en cas de `ValidationError`, renvoyer l'erreur
-   exacte au modèle, 2 fois au plus.
+   exacte au modèle, 2 fois au plus (relance courte : prompt initial + dernière réponse fautive + erreur).
 5. La décision d'accepter un test est du code, jamais un avis de LLM :
    passe 3 fois sur 3 sur le code correct, score de grille >= 5/6, et gagne de la couverture de branches
    ou tue un nouveau mutant.
@@ -115,7 +115,10 @@ agentcrafters-testgen/
 8. Cible d'intégration : service FastAPI (6 à 8 routes, SQLite), 5 bugs injectés, mode intégration du générateur.
 9. Évaluation : `run_campaign.py`, métriques (tests valides, couverture lignes/branches, score de mutation mutmut,
    détection du bug réel, coût, rejet du critique), Wilcoxon apparié, figures. Référence : tests d'origine.
-   Répétitions : 3 pour C, D, E et les deux topologies ; 1 pour A et B ; à ajuster au quota journalier.
+   Plan retenu (2026-12-06, à cause des 503) : 30 tâches `test30` tirées parmi les 60 de test (graine 42,
+   figées dans `eval/split.json`), A à E et E-chaîne, en 3 PASSES (passe = toutes les configurations sur
+   les 30 tâches ; la passe 2 commence quand la passe 1 est finie). L'analyse n'utilise que les passes complètes
+   et les tâches terminées par toutes les configurations (exclusions affichées).
 10. README (architecture, commande de reproduction, résultats) et commande de démo `testgen run --task HumanEval_0 --config E`.
 
 ## Choix de conception des étapes 5 et 6
@@ -140,6 +143,9 @@ agentcrafters-testgen/
   Mode intégration : gabarits `<nom>_integration.md` (système, initial, réflexion, intentions, analyste) qui
   remplacent les gabarits HumanEval, inchangés ; les tests passent par `TestClient(creer_app())`, importé
   dans l'en-tête seulement s'il sert. « Bug détecté » sur la cible = part des 5 bugs que la suite verte fait échouer.
+- Sorties refusées (dev A/B/C) : 22 des 92 appels réels, dont 15 à cause d'une clôture ``` isolée après le JSON.
+  Depuis l'étape 9, `extraire_json` retire aussi une clôture isolée (même code pour toutes les configurations
+  de la campagne finale) ; le tableau dev A/B/C a été mesuré avant cette correction.
 - Incidents de l'API : chaque ligne du journal porte `incidents_api` (codes 429/5xx, attente, temps perdu),
   recalculé depuis les traces par `eval/incidents.py` (vaut aussi pour les campagnes plus anciennes).
 
@@ -160,21 +166,39 @@ uv run testgen llm-ping --agent critique   # démo étape 4 : appel réel puis c
 uv run python -m eval.estimation           # estimation appels / durée des campagnes
 uv run python -m eval.run_campaign --configs A,B,C --partie dev   # démo étape 5 (reprise : relancer la même commande)
 uv run python -m eval.relire_traces --campagne dev_ABC_gemma --n 20  # relecture de 20 appels LLM
+uv run python -m eval.relire_traces --campagne dev_ABC_gemma --n 20 --classer  # + échecs classés (Docker, sans LLM)
 uv run python -m eval.run_campaign --configs D,E,E-chaine --partie dev   # étape 6 (D, E superviseur, E en chaîne)
 uv run testgen mcp-demo         # démo étape 7 : serveur testlab en stdio, tools/call
 uv run python -m testgen.mcp_server.server   # serveur MCP seul (stdio), pour un client externe
 uv run python -m eval.verifier_cible            # démo étape 8 : référence verte, 5 bugs détectés, mutation
 uv run python -m eval.run_campaign --configs B,E --partie cible   # campagne sur le service FastAPI
 uv run python -m eval.incidents --campagne dev_ABC_gemma   # erreurs 429/5xx et temps perdu (rapport)
+uv run python -m eval.verifier_taches --partie test ; uv run python -m eval.mutation_origine --partie test  # références test
+uv run python -m eval.split --test30            # (déjà fait, versionné) 30 tâches test tirées avec la graine 42
+uv run python -m eval.estimation                # durée d'une passe (débit mesuré, 503 compris)
+Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','scripts\campagne_finale.ps1' -WindowStyle Minimized   # étape 9, processus indépendant
+Get-Content results\campagnes\test_final_gemma.log -Wait -Tail 20   # suivi de la campagne finale
+uv run python -m eval.journal --campagne dev_ABC_gemma --tache HumanEval_28 --configs A,B,C --raison "504 persistants"  # marquer non aboutie
+uv run python -m eval.metrics --campagne test_final_gemma --partie test30   # synthèse, IC 95 %, Wilcoxon apparié + Holm
+uv run python -m eval.figures --campagne test_final_gemma --partie test30   # results/figures/*.pdf, results/tables/*.tex
+uv run python -m eval.run_campaign --configs D,E --partie dev --taches HumanEval_71,HumanEval_139   # essai rapide (--taches)
 uv run pytest -m "not reseau"   # tests sans appel réel à l'API
 ```
 
 Identifiants vérifiés le 2026-12-06 avec `client.models.list()` (voir Stack). Profil : `$env:TESTGEN_PROFIL = "flash-lite"`.
 Reprise : une campagne écrit chaque unité (config, tâche, répétition) terminée dans un journal JSONL (`eval/journal.py`) ;
 relancer la même commande saute les unités faites. Quota du jour épuisé -> arrêt propre, relancer après minuit (Pacifique).
-Estimation (profil gemma, tout sur le 31B) : étape 5 ≈ 130 appels, ≥ 20 min ; campagne finale ≈ 7 000 appels
-(54 % du quota/jour), 10 M jetons d'entrée, ≥ 11,6 h (goulot : 16 000 jetons d'entrée/min), donc 1 à 2 nuits avec reprise. Cache : `.cache/llm_cache.sqlite` (empreinte incluant `repetition`).
-Secours sans quota : `$env:TESTGEN_FOURNISSEUR = "ollama"` (jamais pour les résultats finaux).
+Estimation (profil gemma, tout sur le 31B, `eval.estimation`) : une passe de la campagne finale ≈ 1 135 appels,
+1 M jetons d'entrée ; 1,2 h sans 503, mais ≈ 13 h avec 8 fils au débit observé sur dev (10,6 appels réussis par fil
+et par heure, 6,7 essais par appel réussi) ; ≈ 7 600 essais, sous le plafond de 12 960 essais/jour du limiteur. Cache : `.cache/llm_cache.sqlite` (empreinte incluant `repetition`).
+Secours sans quota : `$env:TESTGEN_FOURNISSEUR = "ollama"` (jamais pour les résultats finaux) ;
+modèle : `$env:TESTGEN_MODELE_OLLAMA` (défaut `qwen2.5-coder:3b` ; installé ici : `qwen2.5-coder:7b`). Toujours avec `--nom essai_...`.
+Étape 9 : passes complètes l'une après l'autre (`--passes 3`) ; dans une passe, une unité en erreur est réessayée
+une fois, puis marquée « non aboutie » dans le journal (la passe peut finir ; `--reessayer-non-abouties` pour les
+refaire). `--attendre-quota` : quota du jour atteint -> attente de minuit (Pacifique) puis reprise.
+Dev A/B/C : HumanEval_28 (A, B, C) et HumanEval_56 (C) non abouties (503/504 persistants) -> 38 tâches retenues.
+Statistiques : unité = tâche (passes moyennées), Wilcoxon signé apparié sur les tâches communes, Holm par métrique,
+IC 95 % bootstrap (graine 42). Références test : 60/60 tests d'origine verts et détectent le bug ; mutation 93,2 %.
 
 L'image est étiquetée par l'empreinte de `docker/` (`testgen-sandbox:<empreinte>`) : si `run.py` ou le
 Dockerfile change, `sandbox.py` refuse de tourner tant que `uv run testgen build-sandbox` n'a pas été relancé

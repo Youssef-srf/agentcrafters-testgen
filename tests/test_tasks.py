@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from eval.split import decouper
+from eval.split import decouper, sous_ensemble_final
 from eval.verite_terrain import source_buggee
 from eval.verite_terrain import tests_origine as lire_tests_origine
 from testgen import config, sandbox
@@ -14,9 +14,11 @@ from testgen.tasks import COLONNES_AUTORISEES, Tache, charger_tache, lire_split
 
 def test_split_fige_et_reproductible():
     split = lire_split()
-    assert split == decouper(42)  # le fichier versionné correspond bien à la graine 42
+    assert {k: v for k, v in split.items() if k != "test30"} == decouper(42)  # fichier versionné = graine 42
     assert len(split["dev"]) == 40 and len(split["test"]) == 60
     assert not set(split["dev"]) & set(split["test"])
+    # campagne finale : 30 tâches de test, tirées avec la graine 42, figées
+    assert split["test30"] == sous_ensemble_final(split["test"]) and set(split["test30"]) <= set(split["test"])
 
 
 def test_tache_ne_contient_pas_la_solution_buggee():

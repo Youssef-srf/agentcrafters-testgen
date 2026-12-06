@@ -1,6 +1,7 @@
 """Lanceur de campagne : configurations x tâches x répétitions, avec reprise.
 
 Usage (étape 5) : uv run python -m eval.run_campaign --configs A,B,C --partie dev
+Campagne finale (étape 9) : --partie test30 --passes 3 (passe = toutes les configurations sur toutes les tâches).
 Cible d'intégration (étape 8) : --partie cible (service library_api, 5 bugs injectés).
 Relancer la MÊME commande après une interruption : les unités déjà faites sont
 sautées (journal), les appels LLM déjà faits sortent du cache.
@@ -15,6 +16,7 @@ Chaque unité (configuration, tâche, répétition) :
 """
 
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
@@ -32,13 +34,14 @@ from functools import partial
 from testgen.configurations import CONFIGURATIONS as CONFIGURATIONS_ABC
 from testgen.configurations import ResultatConfiguration
 from testgen.graph import executer_graphe
-from testgen.debit import QuotaJournalierEpuise
+from testgen.debit import QuotaJournalierEpuise, jour_quota
 from testgen.execution import assembler, nom_fonction
 from testgen.tasks import Tache, charger_taches
 from testgen.tracing import trace_vers
 
 console = Console()
 # A, B, C (étape 5) ; D, E en superviseur et E en chaîne linéaire (étape 6).
+RELANCES_PAR_PASSE = 1   # une unité en erreur est réessayée une fois dans sa passe, puis « non aboutie »
 CONFIGURATIONS = {**CONFIGURATIONS_ABC, **{nom: partial(executer_graphe, nom) for nom in ("D", "E", "E-chaine")}}
 COLONNES_MOYENNES = ["tests_generes", "nb_valides", "taux_valides", "suite_verte", "couverture_lignes",
                      "couverture_branches", "score_mutation", "bug_detecte", "tours", "appels_llm",
@@ -76,42 +79,73 @@ def executer_unite(nom_campagne: str, configuration: str, tache: Tache, repetiti
     return ligne
 
 
-def lancer(nom: str, configs: list[str], taches: list[Tache], repetitions: int, workers: int) -> JournalCampagne:
-    journal = JournalCampagne(config.DOSSIER_RESULTATS / "campagnes" / f"{nom}.jsonl")
-    arret = threading.Event()
-    erreurs: list[Exception] = []
+def unites(configs: list[str], taches: list[Tache], passes: int) -> list[str]:
+    """Clés « config|tâche|passe » dans l'ordre d'exécution : la passe p (toutes les configurations
+    sur toutes les tâches) est finie avant la passe p + 1. La clé garde l'indice de répétition (0, 1, 2)."""
+    return [f"{c}|{t.task_id}|{p}" for p in range(passes) for t in taches for c in configs]
 
-    def traiter_tache(tache: Tache) -> None:
+
+def lancer(nom: str, configs: list[str], taches: list[Tache], passes: int, workers: int,
+           reessayer_non_abouties: bool = False) -> tuple[JournalCampagne, bool]:
+    """Exécute les passes dans l'ordre. Renvoie (journal, quota du jour atteint)."""
+    journal = JournalCampagne(config.DOSSIER_RESULTATS / "campagnes" / f"{nom}.jsonl")
+    if reessayer_non_abouties:
+        console.print(f"{journal.oublier_non_abouties()} unité(s) non aboutie(s) à refaire")
+    arret = threading.Event()
+    quota: list[Exception] = []
+
+    def traiter_tache(tache: Tache, passe: int, echecs: dict[str, str]) -> None:
         # Les configurations d'une même tâche passent dans l'ordre, dans le même fil :
         # A, B et le 1er tour de C partagent ainsi la génération (cache).
-        for rep in range(repetitions):
-            for c in configs:
-                cle = f"{c}|{tache.task_id}|{rep}"
-                if arret.is_set() or journal.deja_fait(cle):
-                    continue
-                try:
-                    journal.enregistrer(cle, executer_unite(nom, c, tache, rep))
-                    console.log(f"{cle} terminé")
-                except QuotaJournalierEpuise as exc:
-                    erreurs.append(exc)
-                    arret.set()
-                except Exception as exc:  # une unité en erreur n'arrête pas la campagne
-                    console.log(f"[red]{cle} : {type(exc).__name__} : {exc}[/red]")
-                    erreurs.append(exc)
+        for c in configs:
+            cle = f"{c}|{tache.task_id}|{passe}"
+            if arret.is_set() or journal.deja_fait(cle):
+                continue
+            try:
+                journal.enregistrer(cle, executer_unite(nom, c, tache, passe))
+                echecs.pop(cle, None)
+                console.log(f"{cle} terminé")
+            except QuotaJournalierEpuise as exc:
+                quota.append(exc)
+                arret.set()
+            except Exception as exc:  # une unité en erreur n'arrête pas la campagne
+                echecs[cle] = f"{type(exc).__name__} : {exc}"
+                console.log(f"[red]{cle} : {echecs[cle][:200]}[/red]")
 
-    a_faire = sum(not journal.deja_fait(f"{c}|{t.task_id}|{r}") for t in taches for r in range(repetitions)
-                  for c in configs)
-    console.print(f"Campagne {nom} (profil {journal.profil}) : {a_faire} unités à faire "
-                  f"sur {len(taches) * repetitions * len(configs)}")
+    toutes = unites(configs, taches, passes)
+    a_faire = sum(not journal.deja_fait(cle) for cle in toutes)
+    console.print(f"Campagne {nom} (profil {journal.profil}) : {a_faire} unités à faire sur {len(toutes)} "
+                  f"({passes} passe(s) x {len(taches)} tâches x {len(configs)} configurations)")
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        list(pool.map(traiter_tache, taches))
+        for passe in range(passes):
+            echecs: dict[str, str] = {}
+            # Un balayage, puis un second pour les unités en erreur (503/504 passagers).
+            for balayage in range(1 + RELANCES_PAR_PASSE):
+                if balayage and echecs:
+                    console.print(f"Passe {passe + 1} : nouvel essai de {len(echecs)} unité(s) en erreur")
+                list(pool.map(partial(traiter_tache, passe=passe, echecs=echecs), taches))
+                if arret.is_set() or not echecs:
+                    break
+            if arret.is_set():
+                break
+            # Toujours en erreur : « non aboutie », pour que la passe soit complète (exclusion affichée).
+            for cle, raison in echecs.items():
+                journal.marquer_non_aboutie(cle, raison)
+                console.print(f"[yellow]{cle} non aboutie : {raison[:120]}[/yellow]")
+            console.print(f"[bold]Passe {passe + 1}/{passes} complète[/bold]")
 
-    quota = [e for e in erreurs if isinstance(e, QuotaJournalierEpuise)]
     if quota:
         console.print(f"[yellow]Arrêt propre : {quota[0]}[/yellow]")
-    elif erreurs:
-        console.print(f"[red]{len(erreurs)} unité(s) en erreur : relancer la commande pour les refaire.[/red]")
-    return journal
+    return journal, bool(quota)
+
+
+def attendre_nouveau_jour_quota() -> None:
+    """Dort jusqu'au changement de jour des quotas Google (minuit, heure du Pacifique) + 5 min."""
+    jour = jour_quota()
+    console.print(f"[yellow]Quota du jour {jour} atteint : attente du jour suivant (heure du Pacifique)[/yellow]")
+    while jour_quota() == jour:
+        time.sleep(300)
+    time.sleep(300)
 
 
 def references(partie: str) -> dict | None:
@@ -160,14 +194,29 @@ def tableau(journal: JournalCampagne, configs: list[str], partie: str, nom: str)
     return synthese
 
 
-def main(configs: str = "A,B,C", partie: str = "dev", repetitions: int = 1, workers: int = 4,
-         nom: str | None = None) -> None:
+def main(configs: str = "A,B,C", partie: str = "dev", passes: int = 1, workers: int = 4,
+         nom: str | None = None, taches: str | None = None, attendre_quota: bool = False,
+         reessayer_non_abouties: bool = False) -> None:
+    """--passes 3 : trois passes complètes l'une après l'autre (répétitions 0, 1, 2).
+    --taches HumanEval_0,HumanEval_2 : seulement ces tâches de la partie (essai rapide).
+    --attendre-quota : quota du jour atteint -> attendre minuit (Pacifique) et continuer (processus de nuit).
+    --reessayer-non-abouties : refaire les unités marquées non abouties."""
     liste = [c.strip() for c in configs.split(",")]
     inconnues = set(liste) - set(CONFIGURATIONS)
     if inconnues:
         raise typer.BadParameter(f"configurations inconnues : {inconnues}")
     nom = nom or f"{partie}_{''.join(liste)}_{config.profil_actif()}"
-    journal = lancer(nom, liste, charger_taches(partie), repetitions, workers)
+    choisies = charger_taches(partie)
+    if taches:
+        voulues = [t.strip() for t in taches.split(",")]
+        choisies = [t for t in choisies if t.task_id in voulues]
+        if len(choisies) != len(voulues):
+            raise typer.BadParameter(f"tâches absentes de la partie {partie} : {set(voulues) - {t.task_id for t in choisies}}")
+    while True:
+        journal, quota_atteint = lancer(nom, liste, choisies, passes, workers, reessayer_non_abouties)
+        if not (quota_atteint and attendre_quota):
+            break
+        attendre_nouveau_jour_quota()
     tableau(journal, liste, partie, nom)
 
 

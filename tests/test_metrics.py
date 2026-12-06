@@ -1,0 +1,71 @@
+"""Tests de l'étape 9 : statistiques (Holm, Wilcoxon apparié), rejet du critique, ordre des unités."""
+
+import pandas as pd
+import pytest
+
+from eval.journal import JournalCampagne
+from eval.metrics import comparer, holm, ic_bootstrap, perimetre, rejet_critique
+from eval.relire_traces import categorie_echec
+from eval.run_campaign import unites
+from testgen.tasks import Tache
+
+
+def test_holm():
+    assert holm([0.01, 0.04, 0.03]) == pytest.approx([0.03, 0.06, 0.06])
+    assert holm([0.5]) == [0.5]
+
+
+def test_wilcoxon_apparie_sur_les_taches_communes():
+    pt = pd.DataFrame({"configuration": ["A"] * 4 + ["B"] * 3, "task_id": ["t1", "t2", "t3", "t4", "t1", "t2", "t3"],
+                       "m": [0.5, 0.5, 0.5, 0.9, 0.6, 0.7, 0.8]})
+    r = comparer(pt, "A", "B", "m")
+    assert r["taches"] == 3 and r["gagne"] == 3 and r["difference"] == pytest.approx(0.2)
+    egal = comparer(pd.concat([pt[pt.configuration == "A"], pt[pt.configuration == "A"].assign(configuration="C")]),
+                    "A", "C", "m")
+    assert egal["p"] == 1.0   # aucune différence : pas de test
+
+
+def test_ic_bootstrap_encadre_la_moyenne():
+    bas, haut = ic_bootstrap([0.0, 1.0] * 20)
+    assert bas < 0.5 < haut
+
+
+def test_rejet_critique_compte_les_grilles_insuffisantes():
+    historique = [{"evenement": "filtre", "decisions": [
+        {"nom": "a", "accepte": True, "motif": "accepté", "score": 6},
+        {"nom": "b", "accepte": False, "motif": "grille 3/6 < 5", "score": 3},
+        {"nom": "c", "accepte": False, "motif": "échoue sur le code correct", "score": None},
+    ]}, {"evenement": "critique", "detail": []}]
+    assert rejet_critique(historique) == (2, 1)
+
+
+def test_passes_completes_l_une_apres_l_autre():
+    taches = [Tache(task_id=t, source="", entry_point="f", spec="") for t in ("t1", "t2")]
+    cles = unites(["A", "B", "C"], taches, 2)
+    assert cles[:6] == ["A|t1|0", "B|t1|0", "C|t1|0", "A|t2|0", "B|t2|0", "C|t2|0"]
+    assert cles[6:] == ["A|t1|1", "B|t1|1", "C|t1|1", "A|t2|1", "B|t2|1", "C|t2|1"]
+
+
+def test_perimetre_passes_completes_et_taches_exclues(tmp_path, monkeypatch):
+    monkeypatch.setattr("eval.metrics.taches_prevues", lambda partie: ["t1", "t2", "t3"])
+    j = JournalCampagne(tmp_path / "c.jsonl", profil="gemma")
+    for c in ("A", "B"):
+        for t in ("t1", "t2", "t3"):
+            if (c, t) == ("B", "t2"):
+                j.marquer_non_aboutie(f"{c}|{t}|0", "504")
+            else:
+                j.enregistrer(f"{c}|{t}|0", {"configuration": c, "task_id": t, "repetition": 0})
+    j.enregistrer("A|t1|1", {"configuration": "A", "task_id": "t1", "repetition": 1})   # passe 2 entamée
+    relu = JournalCampagne(tmp_path / "c.jsonl", profil="gemma")
+    assert len(relu.resultats()) == 6 and len(relu.non_abouties()) == 1
+    per = perimetre(relu, "dev")
+    assert per["passes"] == 1 and per["retenues"] == ["t1", "t3"] and list(per["exclues"]) == ["t2"]
+    assert "B|t2|1" in per["manquantes_passe_suivante"]
+    assert relu.oublier_non_abouties() == 1 and not relu.deja_fait("B|t2|0")
+
+
+def test_categorie_des_echecs():
+    assert categorie_echec("Failed: Timeout >5.0s") == "délai"
+    assert categorie_echec("NameError: name 'math' is not defined") == "import"
+    assert categorie_echec("AssertionError: assert 3 == 4") == "oracle faux"
+    assert categorie_echec("TypeError: unsupported operand") == "autre"

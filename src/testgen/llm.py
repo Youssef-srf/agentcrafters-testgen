@@ -115,9 +115,16 @@ def consigne_schema(schema: dict) -> str:
 
 
 def extraire_json(texte: str) -> str:
-    """Retire un éventuel bloc ```json ... ``` autour de la réponse."""
+    """Retire un éventuel bloc ```json ... ``` autour de la réponse.
+
+    Gemma 4 ferme parfois son JSON par une clôture ``` isolée, sans ouverture (15 des 22 sorties
+    refusées de la campagne dev A/B/C) : une clôture seule en début ou en fin est retirée aussi.
+    """
     bloc = re.search(r"```(?:json)?\s*(.*?)```", texte, re.DOTALL)
-    return bloc.group(1).strip() if bloc else texte.strip()
+    if bloc:
+        return bloc.group(1).strip()
+    texte = re.sub(r"^\s*```(?:json)?", "", texte)
+    return re.sub(r"```\s*$", "", texte).strip()
 
 
 # --- Backends -------------------------------------------------------------------
@@ -250,8 +257,8 @@ def appeler_structure(
     """Demande au LLM un objet conforme à `schema` et le renvoie validé.
 
     `modele` : par défaut, celui de l'agent dans le profil actif.
-    Jusqu'à 1 + MAX_RELANCES_VALIDATION requêtes : à chaque ValidationError,
-    la réponse fautive et l'erreur exacte sont ajoutées à la conversation.
+    Jusqu'à 1 + MAX_RELANCES_VALIDATION requêtes : à chaque ValidationError, on renvoie le prompt
+    initial, la DERNIÈRE réponse fautive et son erreur exacte (pas tout l'historique).
     """
     if fournisseur() == "ollama":
         modele = config.MODELE_SECOURS_OLLAMA
@@ -292,7 +299,11 @@ def appeler_structure(
         )
         if erreur is None:
             return objet
-        conversation = conversation + [
+        # Relance COURTE : prompt initial + dernière réponse fautive + son erreur, jamais tout l'historique.
+        # Les conversations qui s'allongeaient finissaient en 504 répétés (dev : HumanEval_28 et _56).
+        # La 1re relance est identique à l'ancienne (même empreinte : le cache reste valable).
+        conversation = [
+            {"role": "user", "texte": premier},
             {"role": "model", "texte": texte},
             {"role": "user", "texte": message_erreur_validation(erreur)},
         ]
