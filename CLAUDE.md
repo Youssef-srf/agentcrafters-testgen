@@ -118,6 +118,12 @@ agentcrafters-testgen/
    Répétitions : 3 pour C, D, E et les deux topologies ; 1 pour A et B ; à ajuster au quota journalier.
 10. README (architecture, commande de reproduction, résultats) et commande de démo `testgen run --task HumanEval_0 --config E`.
 
+## Choix de conception de l'étape 5
+
+- A, B et le 1er tour de C envoient le même prompt (même répétition) : réponse partagée par le cache, comparaison appariée.
+- Couverture et mutation sont toujours mesurées sur les seuls tests valides (3/3) ; A livre aussi ses tests faux,
+  donc « bug détecté » exige une suite verte sur le code correct.
+
 ## Commandes
 
 Environnement réel : Windows + Docker Desktop, terminal PowerShell, Python 3.11.17 géré par uv.
@@ -133,6 +139,8 @@ uv run testgen mutants HumanEval_0 --diffs            # liste des mutants d'une 
 uv run python -m eval.mutation_origine --partie dev  # démo étape 3 -> results/mutation_origine_dev.csv
 uv run testgen llm-ping --agent critique   # démo étape 4 : appel réel puis cache, trace dans traces/
 uv run python -m eval.estimation           # estimation appels / durée des campagnes
+uv run python -m eval.run_campaign --configs A,B,C --partie dev   # démo étape 5 (reprise : relancer la même commande)
+uv run python -m eval.relire_traces --campagne dev_ABC_gemma --n 20  # relecture de 20 appels LLM
 uv run pytest -m "not reseau"   # tests sans appel réel à l'API
 ```
 

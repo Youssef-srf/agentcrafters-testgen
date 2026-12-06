@@ -1,0 +1,157 @@
+"""Lanceur de campagne : configurations x tâches x répétitions, avec reprise.
+
+Usage (étape 5) : uv run python -m eval.run_campaign --configs A,B,C --partie dev
+Relancer la MÊME commande après une interruption : les unités déjà faites sont
+sautées (journal), les appels LLM déjà faits sortent du cache.
+
+Chaque unité (configuration, tâche, répétition) :
+1. exécute la configuration (côté agents : ne voit jamais la solution buggée) ;
+2. ÉVALUATION : la suite livrée est exécutée sur la solution buggée
+   (bug détecté = suite verte sur le code correct ET au moins un test échoue
+   sur le code buggé) ;
+3. est enregistrée dans results/campagnes/<nom>.jsonl ;
+4. ses traces vont dans traces/<nom>/<config>_<tâche>_r<rép>.jsonl.
+"""
+
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+import pandas as pd
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from eval.journal import JournalCampagne
+from eval.verite_terrain import source_buggee
+from testgen import config, sandbox
+from testgen.configurations import CONFIGURATIONS, ResultatConfiguration
+from testgen.debit import QuotaJournalierEpuise
+from testgen.execution import assembler, nom_fonction
+from testgen.tasks import Tache, charger_taches
+from testgen.tracing import trace_vers
+
+console = Console()
+COLONNES_MOYENNES = ["tests_generes", "nb_valides", "taux_valides", "suite_verte", "couverture_lignes",
+                     "couverture_branches", "score_mutation", "bug_detecte", "tours", "appels_llm",
+                     "jetons_entree", "jetons_sortie", "duree_s"]
+
+
+def detecte_le_bug(tache: Tache, res: ResultatConfiguration) -> bool:
+    """Évaluation seulement : la suite livrée échoue-t-elle sur la solution buggée ?"""
+    if not res.suite_verte or not res.tests:
+        return False  # une suite déjà rouge sur le code correct ne signale rien d'exploitable
+    execution = sandbox.run_in_sandbox(source_buggee(tache.task_id), assembler(res.tests), coverage=False)
+    if execution.erreur:
+        return True  # le code buggé fait planter ou boucler la suite : le bug est visible
+    noms = {t.nom for t in res.tests}
+    vus = {nom_fonction(t.nom): t.statut for t in execution.runs[0].tests if nom_fonction(t.nom) in noms}
+    return any(statut != "passed" for statut in vus.values()) or len(vus) < len(noms)
+
+
+def executer_unite(nom_campagne: str, configuration: str, tache: Tache, repetition: int) -> dict:
+    chemin = config.RACINE / "traces" / nom_campagne / f"{configuration}_{tache.task_id}_r{repetition}.jsonl"
+    with trace_vers(chemin):
+        res = CONFIGURATIONS[configuration](tache, repetition)
+    ligne = res.model_dump()
+    ligne["nb_valides"] = len(res.valides)
+    ligne["taux_valides"] = round(len(res.valides) / res.tests_generes, 4) if res.tests_generes else 0.0
+    ligne["bug_detecte"] = detecte_le_bug(tache, res)
+    ligne["fichier_trace"] = str(chemin.relative_to(config.RACINE))
+    return ligne
+
+
+def lancer(nom: str, configs: list[str], taches: list[Tache], repetitions: int, workers: int) -> JournalCampagne:
+    journal = JournalCampagne(config.DOSSIER_RESULTATS / "campagnes" / f"{nom}.jsonl")
+    arret = threading.Event()
+    erreurs: list[Exception] = []
+
+    def traiter_tache(tache: Tache) -> None:
+        # Les configurations d'une même tâche passent dans l'ordre, dans le même fil :
+        # A, B et le 1er tour de C partagent ainsi la génération (cache).
+        for rep in range(repetitions):
+            for c in configs:
+                cle = f"{c}|{tache.task_id}|{rep}"
+                if arret.is_set() or journal.deja_fait(cle):
+                    continue
+                try:
+                    journal.enregistrer(cle, executer_unite(nom, c, tache, rep))
+                    console.log(f"{cle} terminé")
+                except QuotaJournalierEpuise as exc:
+                    erreurs.append(exc)
+                    arret.set()
+                except Exception as exc:  # une unité en erreur n'arrête pas la campagne
+                    console.log(f"[red]{cle} : {type(exc).__name__} : {exc}[/red]")
+                    erreurs.append(exc)
+
+    a_faire = sum(not journal.deja_fait(f"{c}|{t.task_id}|{r}") for t in taches for r in range(repetitions)
+                  for c in configs)
+    console.print(f"Campagne {nom} (profil {journal.profil}) : {a_faire} unités à faire "
+                  f"sur {len(taches) * repetitions * len(configs)}")
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(traiter_tache, taches))
+
+    quota = [e for e in erreurs if isinstance(e, QuotaJournalierEpuise)]
+    if quota:
+        console.print(f"[yellow]Arrêt propre : {quota[0]}[/yellow]")
+    elif erreurs:
+        console.print(f"[red]{len(erreurs)} unité(s) en erreur : relancer la commande pour les refaire.[/red]")
+    return journal
+
+
+def references(partie: str) -> dict | None:
+    """Ligne de référence : tests d'origine (étapes 2 et 3)."""
+    try:
+        verif = pd.read_csv(config.DOSSIER_RESULTATS / f"verification_{partie}.csv")
+        mut = pd.read_csv(config.DOSSIER_RESULTATS / f"mutation_origine_{partie}.csv")
+    except FileNotFoundError:
+        return None
+    return {"configuration": "tests d'origine", "couverture_lignes": verif.couverture_lignes.mean(),
+            "couverture_branches": verif.couverture_branches.mean(), "score_mutation": mut.score.mean(),
+            "bug_detecte": (verif.passe_sur_correct & verif.echoue_sur_buggee).mean(), "suite_verte": 1.0}
+
+
+def tableau(journal: JournalCampagne, configs: list[str], partie: str, nom: str) -> pd.DataFrame:
+    df = pd.DataFrame(journal.resultats())
+    if df.empty:
+        return df
+    df = df[df.configuration.isin(configs)]
+    colonnes = [c for c in df.columns if c not in ("tests", "historique", "valides", "appels_par_agent")]
+    df[colonnes].to_csv(config.DOSSIER_RESULTATS / f"{nom}.csv", index=False)
+
+    synthese = df.groupby("configuration")[COLONNES_MOYENNES].mean().reindex(configs)
+    synthese.insert(0, "unites", df.groupby("configuration").size().reindex(configs))
+    ref = references(partie)
+    table = Table(title=f"Campagne {nom} — moyennes par unité (tâche x répétition)")
+    entetes = ["config", "unités", "tests gén.", "valides %", "suite verte", "lignes", "branches",
+               "mutation", "bug détecté", "tours", "appels", "jetons in", "jetons out", "durée"]
+    for e in entetes:
+        table.add_column(e, justify="right")
+    pct = lambda x: f"{x:.1%}" if pd.notna(x) else "-"  # noqa: E731
+    for c, l in synthese.iterrows():
+        table.add_row(c, str(int(l.unites)), f"{l.tests_generes:.1f}", pct(l.taux_valides), pct(l.suite_verte),
+                      pct(l.couverture_lignes), pct(l.couverture_branches), pct(l.score_mutation),
+                      pct(l.bug_detecte), f"{l.tours:.1f}", f"{l.appels_llm:.1f}", f"{l.jetons_entree:.0f}",
+                      f"{l.jetons_sortie:.0f}", f"{l.duree_s:.0f} s")
+    if ref:
+        table.add_row("origine", "", "", "", pct(ref["suite_verte"]), pct(ref["couverture_lignes"]),
+                      pct(ref["couverture_branches"]), pct(ref["score_mutation"]), pct(ref["bug_detecte"]),
+                      "", "", "", "", "")
+    console.print(table)
+    if "arret" in df:
+        console.print("Raisons d'arrêt :", df.groupby(["configuration", "arret"]).size().to_dict())
+    return synthese
+
+
+def main(configs: str = "A,B,C", partie: str = "dev", repetitions: int = 1, workers: int = 4,
+         nom: str | None = None) -> None:
+    liste = [c.strip() for c in configs.split(",")]
+    inconnues = set(liste) - set(CONFIGURATIONS)
+    if inconnues:
+        raise typer.BadParameter(f"configurations inconnues : {inconnues}")
+    nom = nom or f"{partie}_{''.join(liste)}_{config.profil_actif()}"
+    journal = lancer(nom, liste, charger_taches(partie), repetitions, workers)
+    tableau(journal, liste, partie, nom)
+
+
+if __name__ == "__main__":
+    typer.run(main)

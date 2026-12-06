@@ -16,3 +16,6 @@ coverage.json
 *.sqlite
 data/
 traces/*.jsonl
+
+# Traces des campagnes (sous-dossiers de traces/)
+traces/**/*.jsonl
