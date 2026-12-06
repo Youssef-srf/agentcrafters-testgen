@@ -34,7 +34,7 @@ et ne garde que les tests qui passent sur le code correct, sont jugés pertinent
 5. La décision d'accepter un test est du code, jamais un avis de LLM :
    passe 3 fois sur 3 sur le code correct, score de grille >= 5/6, et gagne de la couverture de branches
    ou tue un nouveau mutant.
-6. Arrêt : objectifs atteints (90 % des branches, 95 % des mutants — relevé de 85 % car les tests d'origine font déjà 90,6 % sur dev), 2 tours sans progrès, 5 tours, ou 12 appels LLM par tâche.
+6. Arrêt : objectifs atteints (90 % des branches, 95 % des mutants — relevé de 85 % car les tests d'origine font déjà 90,6 % sur dev, score agrégé sur les 40 tâches : 444/490 mutants ; 92,6 % en moyenne par tâche), 2 tours sans progrès, 5 tours, ou 12 appels LLM par tâche.
 7. `buggy_solution` de HumanEvalPack n'est JAMAIS visible des agents ni exposé par le serveur MCP :
    seul le code d'évaluation l'utilise.
 8. Aucun réglage de prompt ou de seuil sur le jeu de test : uniquement sur le jeu de développement.
@@ -113,7 +113,7 @@ agentcrafters-testgen/
 7. Serveur MCP `testlab` (tools `get_coverage_gaps`, `run_tests`, `run_mutants` ; resources `source://`, `spec://` ;
    prompts `generer_tests`, `critiquer_test`) et client. Fini quand : tout passe par `tools/call`.
 8. Cible d'intégration : service FastAPI (6 à 8 routes, SQLite), 5 bugs injectés, mode intégration du générateur.
-9. Évaluation : `run_campaign.py`, métriques (tests valides, couverture lignes/branches, score de mutation mutmut,
+9. Évaluation : `run_campaign.py`, métriques (tests valides, couverture lignes/branches, score de mutation (moteur ast à 6 opérateurs),
    détection du bug réel, coût, rejet du critique), Wilcoxon apparié, figures. Référence : tests d'origine.
    Plan retenu (2026-12-06, à cause des 503) : 30 tâches `test30` tirées parmi les 60 de test (graine 42,
    figées dans `eval/split.json`), A à E et E-chaîne, en 3 PASSES (passe = toutes les configurations sur
@@ -204,7 +204,7 @@ une fois, puis marquée « non aboutie » dans le journal (la passe peut finir ;
 refaire). `--attendre-quota` : quota du jour atteint -> attente de minuit (Pacifique) puis reprise.
 Dev A/B/C : HumanEval_28 (A, B, C) et HumanEval_56 (C) non abouties (503/504 persistants) -> 38 tâches retenues.
 Statistiques : unité = tâche (passes moyennées), Wilcoxon signé apparié sur les tâches communes, Holm par métrique,
-IC 95 % bootstrap (graine 42). Références test : 60/60 tests d'origine verts et détectent le bug ; mutation 93,2 %.
+IC 95 % bootstrap (graine 42). Références test : 60/60 tests d'origine verts et détectent le bug ; mutation 93,2 % agrégé (643/690), 95,3 % en moyenne par tâche.
 
 L'image est étiquetée par l'empreinte de `docker/` (`testgen-sandbox:<empreinte>`) : si `run.py` ou le
 Dockerfile change, `sandbox.py` refuse de tourner tant que `uv run testgen build-sandbox` n'a pas été relancé
