@@ -1,0 +1,370 @@
+[
+  {
+    "task_id": "HumanEval_6",
+    "id": "m02",
+    "operateur": "constante",
+    "ligne": 14,
+    "description": "constante l.14 : `max_depth = 0` -> `max_depth = 1`",
+    "diff": "--- original\n+++ mutant\n@@ -13,3 +13,3 @@\n         depth = 0\n-        max_depth = 0\n+        max_depth = 1\n         for c in s:\n"
+  },
+  {
+    "task_id": "HumanEval_35",
+    "id": "m01",
+    "operateur": "constante",
+    "ligne": 10,
+    "description": "constante l.10 : `m = l[0]` -> `m = l[1]`",
+    "diff": "--- original\n+++ mutant\n@@ -9,3 +9,3 @@\n     \"\"\"\n-    m = l[0]\n+    m = l[1]\n     for e in l:\n"
+  },
+  {
+    "task_id": "HumanEval_35",
+    "id": "m02",
+    "operateur": "comparaison",
+    "ligne": 12,
+    "description": "comparaison l.12 : `if e > m:` -> `if e >= m:`",
+    "diff": "--- original\n+++ mutant\n@@ -11,3 +11,3 @@\n     for e in l:\n-        if e > m:\n+        if e >= m:\n             m = e\n"
+  },
+  {
+    "task_id": "HumanEval_39",
+    "id": "m04",
+    "operateur": "retour",
+    "ligne": 21,
+    "description": "retour l.21 : `return False` -> `return None`",
+    "diff": "--- original\n+++ mutant\n@@ -20,3 +20,3 @@\n         if p < 2:\n-            return False\n+            return None\n         for k in range(2, min(int(math.sqrt(p)) + 1, p - 1)):\n"
+  },
+  {
+    "task_id": "HumanEval_39",
+    "id": "m08",
+    "operateur": "constante",
+    "ligne": 22,
+    "description": "constante l.22 : `for k in range(2, min(int(math.sqrt(p)) + 1, p - 1)):` -> `for k in range(2, min(int(math.sqrt(p)) + 2, p - 1)):`",
+    "diff": "--- original\n+++ mutant\n@@ -21,3 +21,3 @@\n             return False\n-        for k in range(2, min(int(math.sqrt(p)) + 1, p - 1)):\n+        for k in range(2, min(int(math.sqrt(p)) + 2, p - 1)):\n             if p % k == 0:\n"
+  },
+  {
+    "task_id": "HumanEval_39",
+    "id": "m09",
+    "operateur": "arithmetique",
+    "ligne": 22,
+    "description": "arithmetique l.22 : `for k in range(2, min(int(math.sqrt(p)) + 1, p - 1)):` -> `for k in range(2, min(int(math.sqrt(p)) + 1, p + 1)):`",
+    "diff": "--- original\n+++ mutant\n@@ -21,3 +21,3 @@\n             return False\n-        for k in range(2, min(int(math.sqrt(p)) + 1, p - 1)):\n+        for k in range(2, min(int(math.sqrt(p)) + 1, p + 1)):\n             if p % k == 0:\n"
+  },
+  {
+    "task_id": "HumanEval_39",
+    "id": "m10",
+    "operateur": "constante",
+    "ligne": 22,
+    "description": "constante l.22 : `for k in range(2, min(int(math.sqrt(p)) + 1, p - 1)):` -> `for k in range(2, min(int(math.sqrt(p)) + 1, p - 2)):`",
+    "diff": "--- original\n+++ mutant\n@@ -21,3 +21,3 @@\n             return False\n-        for k in range(2, min(int(math.sqrt(p)) + 1, p - 1)):\n+        for k in range(2, min(int(math.sqrt(p)) + 1, p - 2)):\n             if p % k == 0:\n"
+  },
+  {
+    "task_id": "HumanEval_39",
+    "id": "m15",
+    "operateur": "retour",
+    "ligne": 24,
+    "description": "retour l.24 : `return False` -> `return None`",
+    "diff": "--- original\n+++ mutant\n@@ -23,3 +23,3 @@\n             if p % k == 0:\n-                return False\n+                return None\n         return True\n"
+  },
+  {
+    "task_id": "HumanEval_39",
+    "id": "m19",
+    "operateur": "constante",
+    "ligne": 26,
+    "description": "constante l.26 : `f = [0, 1]` -> `f = [1, 1]`",
+    "diff": "--- original\n+++ mutant\n@@ -25,3 +25,3 @@\n         return True\n-    f = [0, 1]\n+    f = [1, 1]\n     while True:\n"
+  },
+  {
+    "task_id": "HumanEval_40",
+    "id": "m01",
+    "operateur": "arithmetique",
+    "ligne": 21,
+    "description": "arithmetique l.21 : `for j in range(i + 1, len(l)):` -> `for j in range(i - 1, len(l)):`",
+    "diff": "--- original\n+++ mutant\n@@ -20,3 +20,3 @@\n     for i in range(len(l)):\n-        for j in range(i + 1, len(l)):\n+        for j in range(i - 1, len(l)):\n             for k in range(j + 1, len(l)):\n"
+  },
+  {
+    "task_id": "HumanEval_40",
+    "id": "m02",
+    "operateur": "constante",
+    "ligne": 21,
+    "description": "constante l.21 : `for j in range(i + 1, len(l)):` -> `for j in range(i + 2, len(l)):`",
+    "diff": "--- original\n+++ mutant\n@@ -20,3 +20,3 @@\n     for i in range(len(l)):\n-        for j in range(i + 1, len(l)):\n+        for j in range(i + 2, len(l)):\n             for k in range(j + 1, len(l)):\n"
+  },
+  {
+    "task_id": "HumanEval_40",
+    "id": "m03",
+    "operateur": "arithmetique",
+    "ligne": 22,
+    "description": "arithmetique l.22 : `for k in range(j + 1, len(l)):` -> `for k in range(j - 1, len(l)):`",
+    "diff": "--- original\n+++ mutant\n@@ -21,3 +21,3 @@\n         for j in range(i + 1, len(l)):\n-            for k in range(j + 1, len(l)):\n+            for k in range(j - 1, len(l)):\n                 if l[i] + l[j] + l[k] == 0:\n"
+  },
+  {
+    "task_id": "HumanEval_56",
+    "id": "m12",
+    "operateur": "retour",
+    "ligne": 23,
+    "description": "retour l.23 : `return False` -> `return None`",
+    "diff": "--- original\n+++ mutant\n@@ -22,3 +22,3 @@\n         if depth < 0:\n-            return False\n+            return None\n     return depth == 0\n"
+  },
+  {
+    "task_id": "HumanEval_59",
+    "id": "m01",
+    "operateur": "comparaison",
+    "ligne": 11,
+    "description": "comparaison l.11 : `if k < 2:` -> `if k <= 2:`",
+    "diff": "--- original\n+++ mutant\n@@ -10,3 +10,3 @@\n     def is_prime(k):\n-        if k < 2:\n+        if k <= 2:\n             return False\n"
+  },
+  {
+    "task_id": "HumanEval_59",
+    "id": "m03",
+    "operateur": "constante",
+    "ligne": 11,
+    "description": "constante l.11 : `if k < 2:` -> `if k < 3:`",
+    "diff": "--- original\n+++ mutant\n@@ -10,3 +10,3 @@\n     def is_prime(k):\n-        if k < 2:\n+        if k < 3:\n             return False\n"
+  },
+  {
+    "task_id": "HumanEval_59",
+    "id": "m04",
+    "operateur": "retour",
+    "ligne": 12,
+    "description": "retour l.12 : `return False` -> `return None`",
+    "diff": "--- original\n+++ mutant\n@@ -11,3 +11,3 @@\n         if k < 2:\n-            return False\n+            return None\n         for i in range(2, k - 1):\n"
+  },
+  {
+    "task_id": "HumanEval_59",
+    "id": "m05",
+    "operateur": "constante",
+    "ligne": 12,
+    "description": "constante l.12 : `return False` -> `return True`",
+    "diff": "--- original\n+++ mutant\n@@ -11,3 +11,3 @@\n         if k < 2:\n-            return False\n+            return True\n         for i in range(2, k - 1):\n"
+  },
+  {
+    "task_id": "HumanEval_59",
+    "id": "m06",
+    "operateur": "constante",
+    "ligne": 13,
+    "description": "constante l.13 : `for i in range(2, k - 1):` -> `for i in range(3, k - 1):`",
+    "diff": "--- original\n+++ mutant\n@@ -12,3 +12,3 @@\n             return False\n-        for i in range(2, k - 1):\n+        for i in range(3, k - 1):\n             if k % i == 0:\n"
+  },
+  {
+    "task_id": "HumanEval_59",
+    "id": "m08",
+    "operateur": "constante",
+    "ligne": 13,
+    "description": "constante l.13 : `for i in range(2, k - 1):` -> `for i in range(2, k - 2):`",
+    "diff": "--- original\n+++ mutant\n@@ -12,3 +12,3 @@\n             return False\n-        for i in range(2, k - 1):\n+        for i in range(2, k - 2):\n             if k % i == 0:\n"
+  },
+  {
+    "task_id": "HumanEval_59",
+    "id": "m13",
+    "operateur": "retour",
+    "ligne": 15,
+    "description": "retour l.15 : `return False` -> `return None`",
+    "diff": "--- original\n+++ mutant\n@@ -14,3 +14,3 @@\n             if k % i == 0:\n-                return False\n+                return None\n         return True\n"
+  },
+  {
+    "task_id": "HumanEval_59",
+    "id": "m17",
+    "operateur": "constante",
+    "ligne": 17,
+    "description": "constante l.17 : `largest = 1` -> `largest = 2`",
+    "diff": "--- original\n+++ mutant\n@@ -16,3 +16,3 @@\n         return True\n-    largest = 1\n+    largest = 2\n     for j in range(2, n + 1):\n"
+  },
+  {
+    "task_id": "HumanEval_59",
+    "id": "m18",
+    "operateur": "constante",
+    "ligne": 18,
+    "description": "constante l.18 : `for j in range(2, n + 1):` -> `for j in range(3, n + 1):`",
+    "diff": "--- original\n+++ mutant\n@@ -17,3 +17,3 @@\n     largest = 1\n-    for j in range(2, n + 1):\n+    for j in range(3, n + 1):\n         if n % j == 0 and is_prime(j):\n"
+  },
+  {
+    "task_id": "HumanEval_59",
+    "id": "m19",
+    "operateur": "arithmetique",
+    "ligne": 18,
+    "description": "arithmetique l.18 : `for j in range(2, n + 1):` -> `for j in range(2, n - 1):`",
+    "diff": "--- original\n+++ mutant\n@@ -17,3 +17,3 @@\n     largest = 1\n-    for j in range(2, n + 1):\n+    for j in range(2, n - 1):\n         if n % j == 0 and is_prime(j):\n"
+  },
+  {
+    "task_id": "HumanEval_59",
+    "id": "m20",
+    "operateur": "constante",
+    "ligne": 18,
+    "description": "constante l.18 : `for j in range(2, n + 1):` -> `for j in range(2, n + 2):`",
+    "diff": "--- original\n+++ mutant\n@@ -17,3 +17,3 @@\n     largest = 1\n-    for j in range(2, n + 1):\n+    for j in range(2, n + 2):\n         if n % j == 0 and is_prime(j):\n"
+  },
+  {
+    "task_id": "HumanEval_71",
+    "id": "m05",
+    "operateur": "comparaison",
+    "ligne": 13,
+    "description": "comparaison l.13 : `if a + b <= c or a + c <= b or b + c <= a:` -> `if a + b <= c or (a + c < b) or b + c <= a:`",
+    "diff": "--- original\n+++ mutant\n@@ -12,3 +12,3 @@\n     '''\n-    if a + b <= c or a + c <= b or b + c <= a:\n+    if a + b <= c or (a + c < b) or b + c <= a:\n         return -1 \n"
+  },
+  {
+    "task_id": "HumanEval_71",
+    "id": "m07",
+    "operateur": "comparaison",
+    "ligne": 13,
+    "description": "comparaison l.13 : `if a + b <= c or a + c <= b or b + c <= a:` -> `if a + b <= c or a + c <= b or (b + c < a):`",
+    "diff": "--- original\n+++ mutant\n@@ -12,3 +12,3 @@\n     '''\n-    if a + b <= c or a + c <= b or b + c <= a:\n+    if a + b <= c or a + c <= b or (b + c < a):\n         return -1 \n"
+  },
+  {
+    "task_id": "HumanEval_108",
+    "id": "m01",
+    "operateur": "constante",
+    "ligne": 13,
+    "description": "constante l.13 : `neg = 1` -> `neg = 2`",
+    "diff": "--- original\n+++ mutant\n@@ -12,3 +12,3 @@\n     def digits_sum(n):\n-        neg = 1\n+        neg = 2\n         if n < 0: n, neg = -1 * n, -1 \n"
+  },
+  {
+    "task_id": "HumanEval_108",
+    "id": "m02",
+    "operateur": "comparaison",
+    "ligne": 14,
+    "description": "comparaison l.14 : `if n < 0: n, neg = -1 * n, -1` -> `if n <= 0: n, neg = -1 * n, -1`",
+    "diff": "--- original\n+++ mutant\n@@ -13,3 +13,3 @@\n         neg = 1\n-        if n < 0: n, neg = -1 * n, -1 \n+        if n <= 0: n, neg = -1 * n, -1 \n         n = [int(i) for i in str(n)]\n"
+  },
+  {
+    "task_id": "HumanEval_108",
+    "id": "m04",
+    "operateur": "constante",
+    "ligne": 14,
+    "description": "constante l.14 : `if n < 0: n, neg = -1 * n, -1` -> `if n < 1: n, neg = -1 * n, -1`",
+    "diff": "--- original\n+++ mutant\n@@ -13,3 +13,3 @@\n         neg = 1\n-        if n < 0: n, neg = -1 * n, -1 \n+        if n < 1: n, neg = -1 * n, -1 \n         n = [int(i) for i in str(n)]\n"
+  },
+  {
+    "task_id": "HumanEval_108",
+    "id": "m09",
+    "operateur": "arithmetique",
+    "ligne": 16,
+    "description": "arithmetique l.16 : `n[0] = n[0] * neg` -> `n[0] = n[0] / neg`",
+    "diff": "--- original\n+++ mutant\n@@ -15,3 +15,3 @@\n         n = [int(i) for i in str(n)]\n-        n[0] = n[0] * neg\n+        n[0] = n[0] / neg\n         return sum(n)\n"
+  },
+  {
+    "task_id": "HumanEval_114",
+    "id": "m04",
+    "operateur": "comparaison",
+    "ligne": 14,
+    "description": "comparaison l.14 : `if (s < 0):` -> `if (s <= 0):`",
+    "diff": "--- original\n+++ mutant\n@@ -13,3 +13,3 @@\n         s += -num\n-        if (s < 0):\n+        if (s <= 0):\n             s = 0\n"
+  },
+  {
+    "task_id": "HumanEval_114",
+    "id": "m06",
+    "operateur": "constante",
+    "ligne": 14,
+    "description": "constante l.14 : `if (s < 0):` -> `if (s < 1):`",
+    "diff": "--- original\n+++ mutant\n@@ -13,3 +13,3 @@\n         s += -num\n-        if (s < 0):\n+        if (s < 1):\n             s = 0\n"
+  },
+  {
+    "task_id": "HumanEval_129",
+    "id": "m01",
+    "operateur": "arithmetique",
+    "ligne": 33,
+    "description": "arithmetique l.33 : `val = n * n + 1` -> `val = n * n - 1`",
+    "diff": "--- original\n+++ mutant\n@@ -32,3 +32,3 @@\n     n = len(grid)\n-    val = n * n + 1\n+    val = n * n - 1\n     for i in range(n):\n"
+  },
+  {
+    "task_id": "HumanEval_129",
+    "id": "m02",
+    "operateur": "arithmetique",
+    "ligne": 33,
+    "description": "arithmetique l.33 : `val = n * n + 1` -> `val = (n / n) + 1`",
+    "diff": "--- original\n+++ mutant\n@@ -32,3 +32,3 @@\n     n = len(grid)\n-    val = n * n + 1\n+    val = (n / n) + 1\n     for i in range(n):\n"
+  },
+  {
+    "task_id": "HumanEval_129",
+    "id": "m03",
+    "operateur": "constante",
+    "ligne": 33,
+    "description": "constante l.33 : `val = n * n + 1` -> `val = n * n + 2`",
+    "diff": "--- original\n+++ mutant\n@@ -32,3 +32,3 @@\n     n = len(grid)\n-    val = n * n + 1\n+    val = n * n + 2\n     for i in range(n):\n"
+  },
+  {
+    "task_id": "HumanEval_135",
+    "id": "m02",
+    "operateur": "constante",
+    "ligne": 13,
+    "description": "constante l.13 : `i=1` -> `i=2`",
+    "diff": "--- original\n+++ mutant\n@@ -12,3 +12,3 @@\n     ind=-1\n-    i=1\n+    i=2\n     while i<len(arr):\n"
+  },
+  {
+    "task_id": "HumanEval_135",
+    "id": "m05",
+    "operateur": "comparaison",
+    "ligne": 15,
+    "description": "comparaison l.15 : `if arr[i]<arr[i-1]:` -> `if arr[i] <= arr[i - 1]:`",
+    "diff": "--- original\n+++ mutant\n@@ -14,3 +14,3 @@\n     while i<len(arr):\n-      if arr[i]<arr[i-1]:\n+      if arr[i] <= arr[i - 1]:\n         ind=i\n"
+  },
+  {
+    "task_id": "HumanEval_139",
+    "id": "m03",
+    "operateur": "constante",
+    "ligne": 16,
+    "description": "constante l.16 : `for i in range(1, n+1):` -> `for i in range(2, n+1):`",
+    "diff": "--- original\n+++ mutant\n@@ -15,3 +15,3 @@\n     special_fact = 1\n-    for i in range(1, n+1):\n+    for i in range(2, n+1):\n         fact_i *= i\n"
+  },
+  {
+    "task_id": "HumanEval_143",
+    "id": "m05",
+    "operateur": "constante",
+    "ligne": 26,
+    "description": "constante l.26 : `flg = 1` -> `flg = 2`",
+    "diff": "--- original\n+++ mutant\n@@ -25,3 +25,3 @@\n         if len(word) == 1:\n-            flg = 1\n+            flg = 2\n         for i in range(2, len(word)):\n"
+  },
+  {
+    "task_id": "HumanEval_143",
+    "id": "m11",
+    "operateur": "constante",
+    "ligne": 29,
+    "description": "constante l.29 : `flg = 1` -> `flg = 2`",
+    "diff": "--- original\n+++ mutant\n@@ -28,3 +28,3 @@\n             if len(word)%i == 0:\n-                flg = 1\n+                flg = 2\n         if flg == 0 or len(word) == 2:\n"
+  },
+  {
+    "task_id": "HumanEval_143",
+    "id": "m17",
+    "operateur": "constante",
+    "ligne": 30,
+    "description": "constante l.30 : `if flg == 0 or len(word) == 2:` -> `if flg == 0 or len(word) == 3:`",
+    "diff": "--- original\n+++ mutant\n@@ -29,3 +29,3 @@\n                 flg = 1\n-        if flg == 0 or len(word) == 2:\n+        if flg == 0 or len(word) == 3:\n             new_lst.append(word)\n"
+  },
+  {
+    "task_id": "HumanEval_148",
+    "id": "m15",
+    "operateur": "comparaison",
+    "ligne": 23,
+    "description": "comparaison l.23 : `if planet1_index < planet2_index:` -> `if planet1_index <= planet2_index:`",
+    "diff": "--- original\n+++ mutant\n@@ -22,3 +22,3 @@\n     planet2_index = planet_names.index(planet2)\n-    if planet1_index < planet2_index:\n+    if planet1_index <= planet2_index:\n         return (planet_names[planet1_index + 1: planet2_index])\n"
+  },
+  {
+    "task_id": "HumanEval_151",
+    "id": "m04",
+    "operateur": "comparaison",
+    "ligne": 14,
+    "description": "comparaison l.14 : `return sum([i**2 for i in lst if i > 0 and i%2!=0 and \".\" not in str(i)])` -> `return sum([i**2 for i in lst if (i >= 0) and i%2!=0 and \".\" not in str(i)])`",
+    "diff": "--- original\n+++ mutant\n@@ -13,2 +13,2 @@\n     '''\n-    return sum([i**2 for i in lst if i > 0 and i%2!=0 and \".\" not in str(i)])\n+    return sum([i**2 for i in lst if (i >= 0) and i%2!=0 and \".\" not in str(i)])\n"
+  },
+  {
+    "task_id": "HumanEval_161",
+    "id": "m04",
+    "operateur": "constante",
+    "ligne": 19,
+    "description": "constante l.19 : `flg = 1` -> `flg = 2`",
+    "diff": "--- original\n+++ mutant\n@@ -18,3 +18,3 @@\n             new_str[idx] = i.swapcase()\n-            flg = 1\n+            flg = 2\n         idx += 1\n"
+  },
+  {
+    "task_id": "HumanEval_163",
+    "id": "m02",
+    "operateur": "constante",
+    "ligne": 13,
+    "description": "constante l.13 : `upper = min(8, max(a, b))` -> `upper = min(9, max(a, b))`",
+    "diff": "--- original\n+++ mutant\n@@ -12,3 +12,3 @@\n     lower = max(2, min(a, b))\n-    upper = min(8, max(a, b))\n+    upper = min(9, max(a, b))\n \n"
+  },
+  {
+    "task_id": "HumanEval_163",
+    "id": "m05",
+    "operateur": "constante",
+    "ligne": 15,
+    "description": "constante l.15 : `return [i for i in range(lower, upper+1) if i % 2 == 0]` -> `return [i for i in range(lower, upper+2) if i % 2 == 0]`",
+    "diff": "--- original\n+++ mutant\n@@ -14,2 +14,2 @@\n \n-    return [i for i in range(lower, upper+1) if i % 2 == 0]\n+    return [i for i in range(lower, upper+2) if i % 2 == 0]\n"
+  }
+]

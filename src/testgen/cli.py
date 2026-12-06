@@ -44,5 +44,24 @@ def check_sandbox(repeats: int = 3) -> None:
         console.print(f"Branches manquantes : {c.branches_manquantes}")
 
 
+@app.command("mutants")
+def mutants(task: str = typer.Argument("HumanEval_0"), diffs: bool = False) -> None:
+    """Liste les mutants d'une tâche (génération seule, rien n'est exécuté)."""
+    from testgen.mutation import generer_mutants
+    from testgen.tasks import charger_tache
+
+    liste = generer_mutants(charger_tache(task).source)
+    table = Table(title=f"{len(liste)} mutants de {task}")
+    for col in ("id", "opérateur", "modification"):
+        table.add_column(col)
+    for m in liste:
+        table.add_row(m.id, m.operateur, m.description.split(" : ", 1)[1])
+    console.print(table)
+    if diffs:
+        for m in liste:
+            console.print(f"[bold]{m.id}[/bold]")
+            console.print(m.diff, markup=False, highlight=False)
+
+
 if __name__ == "__main__":
     app()

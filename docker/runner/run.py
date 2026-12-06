@@ -10,6 +10,12 @@ Entrée : variable d'environnement TESTGEN_PAYLOAD = base64(zlib(JSON)), de la f
       "per_test_timeout": 5
     }
 
+Mode "mutants" : au lieu de "repeats"/"coverage", une liste
+      "mutants": [{"id": "m01", "source": "..."}], "budget_s", "timeout_mutant_s".
+Chaque mutant remplace {module}.py puis pytest est relancé dans un nouveau
+processus (pas de cache de module, pas de .pyc). Les mutants non traités faute
+de temps sont renvoyés dans "restants" : l'hôte les relance dans un conteneur neuf.
+
 Sortie : une seule ligne sur stdout, préfixée par MARQUEUR, contenant le JSON du résultat.
 La sortie de pytest est capturée et renvoyée tronquée dans le JSON.
 
@@ -21,6 +27,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
@@ -70,22 +77,53 @@ def lire_couverture(chemin: Path, fichier_module: str) -> dict | None:
     }
 
 
+def commande_pytest(payload: dict, rapport: Path) -> list[str]:
+    return [
+        sys.executable, "-m", "pytest", payload["test_file"],
+        "-q", "-p", "no:cacheprovider",
+        f"--timeout={int(payload.get('per_test_timeout', 5))}",
+        f"--junitxml={rapport}", "-o", "junit_family=xunit2",
+    ]
+
+
+def executer_mutants(payload: dict) -> dict:
+    """Lance les tests sur chaque mutant tant que le budget de temps le permet."""
+    debut = time.monotonic()
+    budget = float(payload["budget_s"])
+    limite = float(payload["timeout_mutant_s"])
+    resultats, restants = [], []
+    for k, mutant in enumerate(payload["mutants"]):
+        # Toujours traiter au moins un mutant, puis ne commencer que si le pire cas tient.
+        if resultats and time.monotonic() - debut + limite > budget:
+            restants = [m["id"] for m in payload["mutants"][k:]]
+            break
+        (WORK / f"{payload['module']}.py").write_text(mutant["source"])
+        rapport = WORK / f"junit_{k}.xml"
+        try:
+            proc = subprocess.run(commande_pytest(payload, rapport), cwd=WORK,
+                                  capture_output=True, text=True, timeout=limite)
+            resultats.append({"id": mutant["id"], "tests": lire_junit(rapport),
+                              "code_retour": proc.returncode, "delai_depasse": False})
+        except subprocess.TimeoutExpired:
+            resultats.append({"id": mutant["id"], "tests": [], "code_retour": -1, "delai_depasse": True})
+    return {"mutants": resultats, "restants": restants}
+
+
 def main() -> None:
     payload = json.loads(zlib.decompress(base64.b64decode(os.environ.pop("TESTGEN_PAYLOAD"))))
     for nom, contenu in payload["files"].items():
         (WORK / nom).write_text(contenu)
+
+    if payload.get("mode") == "mutants":
+        print(MARQUEUR + json.dumps(executer_mutants(payload)))
+        return
 
     module = payload.get("module", "solution")
     runs = []
     couverture = None
     for i in range(int(payload.get("repeats", 1))):
         rapport = WORK / f"junit_{i}.xml"
-        commande = [
-            sys.executable, "-m", "pytest", payload["test_file"],
-            "-q", "-p", "no:cacheprovider",
-            f"--timeout={int(payload.get('per_test_timeout', 5))}",
-            f"--junitxml={rapport}", "-o", "junit_family=xunit2",
-        ]
+        commande = commande_pytest(payload, rapport)
         # La couverture n'est mesurée qu'à la première exécution.
         mesurer = i == 0 and payload.get("coverage", True)
         if mesurer:

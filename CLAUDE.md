@@ -34,7 +34,7 @@ et ne garde que les tests qui passent sur le code correct, sont jugés pertinent
 5. La décision d'accepter un test est du code, jamais un avis de LLM :
    passe 3 fois sur 3 sur le code correct, score de grille >= 5/6, et gagne de la couverture de branches
    ou tue un nouveau mutant.
-6. Arrêt : objectifs atteints (90 % des branches, 85 % des mutants), 2 tours sans progrès, 5 tours, ou 12 appels LLM par tâche.
+6. Arrêt : objectifs atteints (90 % des branches, 95 % des mutants — relevé de 85 % car les tests d'origine font déjà 90,6 % sur dev), 2 tours sans progrès, 5 tours, ou 12 appels LLM par tâche.
 7. `buggy_solution` de HumanEvalPack n'est JAMAIS visible des agents ni exposé par le serveur MCP :
    seul le code d'évaluation l'utilise.
 8. Aucun réglage de prompt ou de seuil sur le jeu de test : uniquement sur le jeu de développement.
@@ -118,7 +118,12 @@ uv run pytest                   # tests du système
 uv run testgen check-sandbox    # démo étape 1 : HumanEval/0, statut x3 + couverture
 uv run python -m eval.split     # (re)génère eval/split.json (graine 42, déjà versionné)
 uv run python -m eval.verifier_taches --partie dev   # démo étape 2 -> results/verification_dev.csv
+uv run testgen mutants HumanEval_0 --diffs            # liste des mutants d'une tâche
+uv run python -m eval.mutation_origine --partie dev  # démo étape 3 -> results/mutation_origine_dev.csv
 ```
+
+L'image porte une empreinte de `docker/` : si `run.py` ou le Dockerfile change, `sandbox.py` refuse de
+tourner tant que `uv run testgen build-sandbox` n'a pas été relancé (les tests la reconstruisent seuls).
 
 Cloisonnement (règle 7) : `src/testgen/tasks.py` ne charge que `task_id, prompt, canonical_solution, entry_point`.
 La solution buggée et les tests d'origine ne sont lus que par `eval/verite_terrain.py`, jamais importé par `src/testgen`.

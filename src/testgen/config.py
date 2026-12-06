@@ -28,6 +28,7 @@ SANDBOX_TMPFS_TAILLE = "64m"
 SANDBOX_UTILISATEUR = "1000:1000"
 SANDBOX_TIMEOUT_S = 30        # durée maximale d'un conteneur
 PYTEST_TIMEOUT_S = 5          # durée maximale d'un test (pytest-timeout)
+MUTANT_TIMEOUT_S = 10         # durée maximale de pytest sur un mutant (sinon : mutant tué)
 
 # --- Modèles LLM (vérifiés à l'étape 4 avec client.models.list()) -----------
 MODELE_GENERATEUR = "gemini-3.5-flash-lite"
@@ -41,7 +42,7 @@ SCORE_GRILLE_MIN = 5          # sur 6
 
 # --- Arrêt (règle 6) ---------------------------------------------------------
 OBJECTIF_BRANCHES = 0.90
-OBJECTIF_MUTANTS = 0.85
+OBJECTIF_MUTANTS = 0.95   # relevé de 0,85 : les tests d'origine font déjà 90,6 % sur dev
 MAX_TOURS = 5
 MAX_TOURS_SANS_PROGRES = 2
 MAX_APPELS_LLM = 12

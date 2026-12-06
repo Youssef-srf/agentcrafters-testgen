@@ -8,15 +8,6 @@ from testgen.exemples import HUMANEVAL_0_SOURCE, HUMANEVAL_0_TESTS_MANUELS
 pytestmark = pytest.mark.docker
 
 
-@pytest.fixture(scope="module", autouse=True)
-def image():
-    try:
-        if not sandbox.image_presente():
-            sandbox.construire_image()
-    except Exception as exc:  # Docker absent ou arrêté
-        pytest.skip(f"Docker indisponible : {exc}")
-
-
 def tous_passent(res: sandbox.ResultatSandbox) -> bool:
     return all(t.statut == "passed" for r in res.runs for t in r.tests) and bool(res.runs[0].tests)
 
