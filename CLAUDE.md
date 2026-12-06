@@ -133,6 +133,15 @@ agentcrafters-testgen/
   prend un `task_id` (jamais de code), lit la tâche via `tasks.py` et n'expose que `source://` et `spec://`.
   Les prompts MCP `generer_tests` / `critiquer_test` rendent les mêmes gabarits que ceux des agents.
   Preuve testée : avec `_executer_conteneur` interdit dans le processus orchestrateur, la configuration B fonctionne.
+- Étape 8 : cible `targets/library_api/` (service « bibliothèque », 8 routes, SQLite en mémoire, une base neuve
+  par `creer_app()`), spécification `SPEC.md`, 5 bugs d'une ligne en patchs `bugs/bug_0N.patch`, suite de
+  référence `tests_reference.py` (équivalent des tests d'origine). `tasks.py` ne lit que le code et SPEC.md
+  (tâche `library_api`, `mode="integration"`, partie `cible`) ; bugs et référence : seulement `eval/cible.py`.
+  Mode intégration : gabarits `<nom>_integration.md` (système, initial, réflexion, intentions, analyste) qui
+  remplacent les gabarits HumanEval, inchangés ; les tests passent par `TestClient(creer_app())`, importé
+  dans l'en-tête seulement s'il sert. « Bug détecté » sur la cible = part des 5 bugs que la suite verte fait échouer.
+- Incidents de l'API : chaque ligne du journal porte `incidents_api` (codes 429/5xx, attente, temps perdu),
+  recalculé depuis les traces par `eval/incidents.py` (vaut aussi pour les campagnes plus anciennes).
 
 ## Commandes
 
@@ -140,7 +149,7 @@ Environnement réel : Windows + Docker Desktop, terminal PowerShell, Python 3.11
 
 ```powershell
 uv sync                         # installation (crée .venv avec Python 3.11.17)
-uv run testgen build-sandbox    # construit l'image testgen-sandbox:latest
+uv run testgen build-sandbox    # construit l'image testgen-sandbox:<empreinte de docker/>
 uv run pytest                   # tests du système
 uv run testgen check-sandbox    # démo étape 1 : HumanEval/0, statut x3 + couverture
 uv run python -m eval.split     # (re)génère eval/split.json (graine 42, déjà versionné)
@@ -154,6 +163,9 @@ uv run python -m eval.relire_traces --campagne dev_ABC_gemma --n 20  # relecture
 uv run python -m eval.run_campaign --configs D,E,E-chaine --partie dev   # étape 6 (D, E superviseur, E en chaîne)
 uv run testgen mcp-demo         # démo étape 7 : serveur testlab en stdio, tools/call
 uv run python -m testgen.mcp_server.server   # serveur MCP seul (stdio), pour un client externe
+uv run python -m eval.verifier_cible            # démo étape 8 : référence verte, 5 bugs détectés, mutation
+uv run python -m eval.run_campaign --configs B,E --partie cible   # campagne sur le service FastAPI
+uv run python -m eval.incidents --campagne dev_ABC_gemma   # erreurs 429/5xx et temps perdu (rapport)
 uv run pytest -m "not reseau"   # tests sans appel réel à l'API
 ```
 
@@ -164,8 +176,10 @@ Estimation (profil gemma, tout sur le 31B) : étape 5 ≈ 130 appels, ≥ 20 min
 (54 % du quota/jour), 10 M jetons d'entrée, ≥ 11,6 h (goulot : 16 000 jetons d'entrée/min), donc 1 à 2 nuits avec reprise. Cache : `.cache/llm_cache.sqlite` (empreinte incluant `repetition`).
 Secours sans quota : `$env:TESTGEN_FOURNISSEUR = "ollama"` (jamais pour les résultats finaux).
 
-L'image porte une empreinte de `docker/` : si `run.py` ou le Dockerfile change, `sandbox.py` refuse de
-tourner tant que `uv run testgen build-sandbox` n'a pas été relancé (les tests la reconstruisent seuls).
+L'image est étiquetée par l'empreinte de `docker/` (`testgen-sandbox:<empreinte>`) : si `run.py` ou le
+Dockerfile change, `sandbox.py` refuse de tourner tant que `uv run testgen build-sandbox` n'a pas été relancé
+(les tests la reconstruisent seuls). Reconstruire ne remplace jamais l'image d'une campagne en cours.
+(La campagne dev A/B/C lancée avant l'étape 8 tourne sur l'ancienne `testgen-sandbox:latest`, sans FastAPI.)
 
 Cloisonnement (règle 7) : `src/testgen/tasks.py` ne charge que `task_id, prompt, canonical_solution, entry_point`.
 La solution buggée et les tests d'origine ne sont lus que par `eval/verite_terrain.py`, jamais importé par `src/testgen`.

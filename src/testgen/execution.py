@@ -23,11 +23,17 @@ from testgen.mutation import ResultatMutation, analyser_mutation
 from testgen.schemas import GeneratedTest
 
 ENTETE = "import math\nimport pytest\n\nfrom solution import *  # noqa: F401,F403\n"
+# Tests d'intégration (étape 8) : client HTTP de FastAPI, importé seulement s'il sert
+# (l'en-tête des tests HumanEval reste identique, sans le coût d'import de FastAPI).
+IMPORT_CLIENT = "from fastapi.testclient import TestClient\n"
 
 
 def assembler(tests: list[GeneratedTest]) -> str:
     """Fichier de test complet : en-tête commun puis une fonction par test."""
-    return ENTETE + "".join("\n\n" + t.code.strip() + "\n" for t in tests)
+    entete = ENTETE
+    if any("TestClient" in t.code for t in tests):
+        entete = ENTETE.replace("import pytest\n", "import pytest\n" + IMPORT_CLIENT)
+    return entete + "".join("\n\n" + t.code.strip() + "\n" for t in tests)
 
 
 def nom_fonction(nom_junit: str) -> str:

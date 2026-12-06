@@ -1,6 +1,7 @@
 """Lanceur de campagne : configurations x tâches x répétitions, avec reprise.
 
 Usage (étape 5) : uv run python -m eval.run_campaign --configs A,B,C --partie dev
+Cible d'intégration (étape 8) : --partie cible (service library_api, 5 bugs injectés).
 Relancer la MÊME commande après une interruption : les unités déjà faites sont
 sautées (journal), les appels LLM déjà faits sortent du cache.
 
@@ -21,6 +22,8 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from eval.cible import bugs_detectes
+from eval.incidents import incidents_campagne, incidents_trace, resume
 from eval.journal import JournalCampagne
 from eval.verite_terrain import source_buggee
 from testgen import config, sandbox
@@ -61,8 +64,15 @@ def executer_unite(nom_campagne: str, configuration: str, tache: Tache, repetiti
     ligne = res.model_dump()
     ligne["nb_valides"] = len(res.valides)
     ligne["taux_valides"] = round(len(res.valides) / res.tests_generes, 4) if res.tests_generes else 0.0
-    ligne["bug_detecte"] = detecte_le_bug(tache, res)
+    if tache.mode == "integration":
+        # Cible d'intégration : part des 5 bugs injectés que la suite (verte) fait échouer.
+        detail = bugs_detectes(res.tests, tache.task_id) if res.suite_verte and res.tests else {}
+        ligne["bugs_detectes"] = detail
+        ligne["bug_detecte"] = round(sum(detail.values()) / len(detail), 4) if detail else 0.0
+    else:
+        ligne["bug_detecte"] = detecte_le_bug(tache, res)
     ligne["fichier_trace"] = str(chemin.relative_to(config.RACINE))
+    ligne["incidents_api"] = incidents_trace(chemin)   # erreurs 429/5xx et temps perdu (rapport)
     return ligne
 
 
@@ -145,6 +155,8 @@ def tableau(journal: JournalCampagne, configs: list[str], partie: str, nom: str)
     console.print(table)
     if "arret" in df:
         console.print("Raisons d'arrêt :", df.groupby(["configuration", "arret"]).size().to_dict())
+    # Recalculé depuis les traces : vaut aussi pour les unités enregistrées sans le champ incidents_api.
+    console.print("Incidents de l'API :", resume(incidents_campagne(nom)))
     return synthese
 
 

@@ -94,25 +94,32 @@ def decrire_echecs(echecs: list[tuple[GeneratedTest, str]]) -> str:
 
 
 # --- Appels au générateur ----------------------------------------------------------
-def generer_initial(tache: Tache, budget: Budget, repetition: int) -> SuiteGeneree:
-    prompt = prompts.charger(
-        "generateur_initial", entry_point=tache.entry_point, spec=tache.spec.strip(),
+def prompt_initial(tache: Tache) -> str:
+    """Prompt du 1er appel au générateur (aussi rendu par le prompt MCP generer_tests)."""
+    return prompts.charger(
+        "generateur_initial", mode=tache.mode, entry_point=tache.entry_point, spec=tache.spec.strip(),
         source_numerote=numeroter(tache.source), min_tests=MIN_TESTS, max_tests=MAX_TESTS,
     )
-    return appeler_structure("generateur", prompt, SuiteGeneree, systeme=prompts.charger("generateur_systeme"),
+
+
+def generer_initial(tache: Tache, budget: Budget, repetition: int) -> SuiteGeneree:
+    prompt = prompt_initial(tache)
+    return appeler_structure("generateur", prompt, SuiteGeneree,
+                             systeme=prompts.charger("generateur_systeme", mode=tache.mode),
                              temperature=TEMPERATURE, budget=budget, repetition=repetition)
 
 
 def generer_reflexion(tache: Tache, valides: list[GeneratedTest], echecs: list[tuple[GeneratedTest, str]],
                       rapport: RapportSuite | None, budget: Budget, repetition: int) -> SuiteGeneree:
     prompt = prompts.charger(
-        "generateur_reflexion", entry_point=tache.entry_point, spec=tache.spec.strip(),
+        "generateur_reflexion", mode=tache.mode, entry_point=tache.entry_point, spec=tache.spec.strip(),
         source_numerote=numeroter(tache.source), tests_valides=decrire_valides(valides),
         tests_en_echec=decrire_echecs(echecs),
         couverture=decrire_couverture(tache.source, rapport.couverture if rapport and rapport.valides else None),
         max_tests=MAX_TESTS_REFLEXION,
     )
-    return appeler_structure("generateur", prompt, SuiteGeneree, systeme=prompts.charger("generateur_systeme"),
+    return appeler_structure("generateur", prompt, SuiteGeneree,
+                             systeme=prompts.charger("generateur_systeme", mode=tache.mode),
                              temperature=TEMPERATURE, budget=budget, repetition=repetition)
 
 

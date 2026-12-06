@@ -1,0 +1,12 @@
+# membres : l'email n'est pas mis en minuscules (doublons selon la casse)
+--- a/library_api.py
++++ b/library_api.py
+@@ -113,7 +113,7 @@
+ 
+     @app.post("/membres", status_code=201)
+     def creer_membre(membre: MembreIn):
+-        email = membre.email.strip().lower()
++        email = membre.email.strip()
+         if lire("SELECT id FROM membres WHERE email = ?", (email,)):
+             raise HTTPException(409, "email déjà utilisé")
+         membre_id = ecrire("INSERT INTO membres (nom, email) VALUES (?, ?)", (membre.nom, email))

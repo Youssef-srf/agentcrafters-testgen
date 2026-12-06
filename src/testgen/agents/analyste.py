@@ -54,7 +54,7 @@ def decrire_mutants(totaux: Totaux, etat: EtatSuite) -> str:
 def analyser(tache: Tache, totaux: Totaux, etat: EtatSuite, avec_mutants: bool, budget: Budget,
              repetition: int) -> ListeIntentions:
     prompt = prompts.charger(
-        "analyste", entry_point=tache.entry_point, spec=tache.spec.strip(), source_numerote=numeroter(tache.source),
+        "analyste", mode=tache.mode, entry_point=tache.entry_point, spec=tache.spec.strip(), source_numerote=numeroter(tache.source),
         tests_acceptes=decrire_valides(etat.acceptes), lacunes=decrire_lacunes(tache.source, totaux, etat),
         section_mutants=decrire_mutants(totaux, etat) if avec_mutants else "", max_intentions=MAX_INTENTIONS,
     )

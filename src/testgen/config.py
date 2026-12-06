@@ -21,7 +21,7 @@ DOSSIER_CACHE = RACINE / ".cache"
 FICHIER_SPLIT = RACINE / "eval" / "split.json"
 
 # --- Bac à sable (règle 2) ---------------------------------------------------
-SANDBOX_IMAGE = "testgen-sandbox:latest"
+SANDBOX_IMAGE = "testgen-sandbox"   # étiquette = empreinte de docker/ (voir sandbox.image_sandbox)
 SANDBOX_MEMOIRE = "512m"
 SANDBOX_CPUS = 1
 SANDBOX_PIDS_MAX = 128

@@ -1,0 +1,12 @@
+# disponibilité : les emprunts rendus restent comptés
+--- a/library_api.py
++++ b/library_api.py
+@@ -62,7 +62,7 @@
+             return curseur.lastrowid
+ 
+     def disponibles(livre):
+-        en_cours = lire("SELECT id FROM emprunts WHERE livre_id = ? AND rendu = 0", (livre["id"],))
++        en_cours = lire("SELECT id FROM emprunts WHERE livre_id = ?", (livre["id"],))
+         return livre["exemplaires"] - len(en_cours)
+ 
+     def livre_ou_404(livre_id):

@@ -29,10 +29,10 @@ def generer(tache: Tache, intentions: list[TestIntent], totaux: Totaux, etat: Et
                 decrire_lacunes(tache.source, totaux, etat)
         maximum = MAX_TESTS_SANS_INTENTION
     prompt = prompts.charger(
-        "generateur_intentions", entry_point=tache.entry_point, spec=tache.spec.strip(),
+        "generateur_intentions", mode=tache.mode, entry_point=tache.entry_point, spec=tache.spec.strip(),
         source_numerote=numeroter(tache.source), tests_acceptes=decrire_valides(etat.acceptes),
         intentions=texte, max_tests=maximum,
     )
-    suite = appeler_structure("generateur", prompt, SuiteGeneree, systeme=prompts.charger("generateur_systeme"),
+    suite = appeler_structure("generateur", prompt, SuiteGeneree, systeme=prompts.charger("generateur_systeme", mode=tache.mode),
                               temperature=0.2, budget=budget, repetition=repetition)
     return renommer_collisions(suite.tests[:maximum], {t.nom for t in etat.acceptes}, tour)

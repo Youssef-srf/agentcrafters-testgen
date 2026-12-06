@@ -21,7 +21,7 @@ MAX_REPARATIONS_PAR_TOUR = 2
 
 def juger(tache: Tache, test: GeneratedTest, etat: EtatSuite, budget: Budget, repetition: int) -> Rubric:
     prompt = prompts.charger(
-        "critique_grille", entry_point=tache.entry_point, spec=tache.spec.strip(),
+        "critique_grille", mode=tache.mode, entry_point=tache.entry_point, spec=tache.spec.strip(),
         source_numerote=numeroter(tache.source), tests_acceptes=decrire_valides(etat.acceptes),
         code_test=test.code.strip(),
     )
@@ -30,7 +30,7 @@ def juger(tache: Tache, test: GeneratedTest, etat: EtatSuite, budget: Budget, re
 
 def reparer(tache: Tache, test: GeneratedTest, erreur: str, budget: Budget, repetition: int) -> Repair:
     prompt = prompts.charger(
-        "critique_reparation", entry_point=tache.entry_point, spec=tache.spec.strip(),
+        "critique_reparation", mode=tache.mode, entry_point=tache.entry_point, spec=tache.spec.strip(),
         source_numerote=numeroter(tache.source), code_test=test.code.strip(),
         erreur=erreur.strip()[:1500] or "échec sans message", nom=test.nom,
     )

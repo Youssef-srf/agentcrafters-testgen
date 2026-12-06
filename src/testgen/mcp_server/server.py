@@ -21,7 +21,7 @@ from pydantic import BaseModel
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from testgen import prompts, sandbox
-from testgen.configurations import MAX_TESTS, MIN_TESTS, numeroter
+from testgen.configurations import numeroter, prompt_initial
 from testgen.execution import RapportSuite, assembler, executer_suite
 from testgen.mutation import Mutant, analyser_mutation, generer_mutants
 from testgen.schemas import GeneratedTest
@@ -156,15 +156,13 @@ def spec(task_id: str) -> str:
 # --- Prompts ------------------------------------------------------------------------------
 @serveur.prompt(description="Prompt du générateur pour une tâche (configurations A, B, C)")
 def generer_tests(task_id: str) -> str:
-    tache = _tache(task_id)
-    return prompts.charger("generateur_initial", entry_point=tache.entry_point, spec=tache.spec.strip(),
-                           source_numerote=numeroter(tache.source), min_tests=MIN_TESTS, max_tests=MAX_TESTS)
+    return prompt_initial(_tache(task_id))
 
 
 @serveur.prompt(description="Prompt du critique : grille de pertinence d'un test qui passe")
 def critiquer_test(task_id: str, code_test: str) -> str:
     tache = _tache(task_id)
-    return prompts.charger("critique_grille", entry_point=tache.entry_point, spec=tache.spec.strip(),
+    return prompts.charger("critique_grille", mode=tache.mode, entry_point=tache.entry_point, spec=tache.spec.strip(),
                            source_numerote=numeroter(tache.source), tests_acceptes="(aucun)", code_test=code_test)
 
 

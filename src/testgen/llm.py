@@ -205,6 +205,7 @@ def _appeler_api(agent: str, modele: str, systeme: str | None, conversation: lis
             if attente_debit > 1:
                 tracer(agent, "attente_debit", {"jetons_estimes": estimation}, None,
                        modele=modele, attente_s=round(attente_debit, 1))
+        debut_essai = time.monotonic()
         try:
             texte, jetons = backend(modele, systeme, conversation, schema, temperature)
             if reservation is not None:
@@ -215,7 +216,7 @@ def _appeler_api(agent: str, modele: str, systeme: str | None, conversation: lis
                 raise
             attente = min(ATTENTE_BASE_S * 2 ** essai, ATTENTE_MAX_S) + random.uniform(0, 1)
             tracer(agent, "attente", {"code": exc.code}, str(exc), modele=modele,
-                   essai=essai, attente_s=round(attente, 1))
+                   essai=essai, attente_s=round(attente, 1), duree_essai_s=round(time.monotonic() - debut_essai, 2))
             time.sleep(attente)
     raise AssertionError("inatteignable")
 

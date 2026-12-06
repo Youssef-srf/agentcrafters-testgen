@@ -1,0 +1,12 @@
+# limite d'emprunts : le 4e emprunt est accepté (> au lieu de >=)
+--- a/library_api.py
++++ b/library_api.py
+@@ -132,7 +132,7 @@
+         if livre["disponibles"] <= 0:
+             raise HTTPException(409, "aucun exemplaire disponible")
+         en_cours = lire("SELECT id FROM emprunts WHERE membre_id = ? AND rendu = 0", (emprunt.membre_id,))
+-        if len(en_cours) >= MAX_EMPRUNTS:
++        if len(en_cours) > MAX_EMPRUNTS:
+             raise HTTPException(409, "limite d'emprunts atteinte")
+         emprunt_id = ecrire("INSERT INTO emprunts (livre_id, membre_id) VALUES (?, ?)",
+                             (emprunt.livre_id, emprunt.membre_id))

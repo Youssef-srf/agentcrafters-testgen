@@ -1,0 +1,12 @@
+# pénalité : retard compté à partir du 14e jour (décalage de un)
+--- a/library_api.py
++++ b/library_api.py
+@@ -145,7 +145,7 @@
+             raise HTTPException(404, "emprunt introuvable")
+         if lignes[0]["rendu"]:
+             raise HTTPException(409, "emprunt déjà rendu")
+-        retard = max(0, retour.jours - DUREE_PRET)
++        retard = max(0, retour.jours - DUREE_PRET + 1)
+         penalite = retard * PENALITE_JOUR
+         ecrire("UPDATE emprunts SET rendu = 1, penalite = ? WHERE id = ?", (penalite, emprunt_id))
+         return {**emprunt_json({**lignes[0], "rendu": 1, "penalite": penalite}), "retard": retard}

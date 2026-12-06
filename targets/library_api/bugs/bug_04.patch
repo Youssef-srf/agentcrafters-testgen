@@ -1,0 +1,12 @@
+# pagination : decalage interprété comme un numéro de page
+--- a/library_api.py
++++ b/library_api.py
+@@ -92,7 +92,7 @@
+     @app.get("/livres")
+     def lister_livres(auteur: str | None = None, limite: int = Query(10, ge=1, le=50),
+                       decalage: int = Query(0, ge=0)):
+-        page = (limite, decalage)
++        page = (limite, decalage * limite)
+         if auteur is None:
+             lignes = lire("SELECT id FROM livres ORDER BY id LIMIT ? OFFSET ?", page)
+         else:

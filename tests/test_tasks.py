@@ -20,7 +20,7 @@ def test_split_fige_et_reproductible():
 
 
 def test_tache_ne_contient_pas_la_solution_buggee():
-    assert set(Tache.model_fields) == {"task_id", "entry_point", "spec", "source"}
+    assert set(Tache.model_fields) == {"task_id", "entry_point", "spec", "source", "mode"}
     tache = charger_tache("HumanEval_0")
     assert tache.source != source_buggee("HumanEval_0")
     assert tache.source.startswith(tache.spec)

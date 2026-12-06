@@ -1,0 +1,6 @@
+task_id,bug,passe_sur_correct,echoue_sur_buggee,couverture_lignes,couverture_branches,tests_en_echec
+library_api,bug_01,True,True,1.0,1.0,test_limite_de_trois_emprunts
+library_api,bug_02,True,True,1.0,1.0,test_retour_et_penalite
+library_api,bug_03,True,True,1.0,1.0,test_livre_rendu_de_nouveau_disponible;test_suppression_d_un_livre
+library_api,bug_04,True,True,1.0,1.0,test_pagination_limite_et_decalage
+library_api,bug_05,True,True,1.0,1.0,test_email_normalise_et_doublon_sans_casse

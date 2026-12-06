@@ -13,9 +13,9 @@ console = Console()
 @app.command("build-sandbox")
 def build_sandbox() -> None:
     """Construit l'image Docker du bac à sable."""
-    with console.status(f"Construction de {config.SANDBOX_IMAGE}…"):
+    with console.status(f"Construction de {sandbox.image_sandbox()}…"):
         sandbox.construire_image()
-    console.print(f"[green]Image {config.SANDBOX_IMAGE} construite.[/green]")
+    console.print(f"[green]Image {sandbox.image_sandbox()} construite.[/green]")
 
 
 @app.command("check-sandbox")

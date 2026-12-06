@@ -87,21 +87,31 @@ def empreinte_docker() -> str:
     return h.hexdigest()[:16]
 
 
+@lru_cache(maxsize=1)
+def image_sandbox() -> str:
+    """Nom complet de l'image : une étiquette par version de docker/.
+
+    Reconstruire l'image ne remplace donc jamais celle d'une campagne en cours.
+    """
+    return f"{config.SANDBOX_IMAGE}:{empreinte_docker()}"
+
+
 def construire_image() -> None:
     """Construit l'image du bac à sable à partir de docker/sandbox.Dockerfile."""
     _client().images.build(
         path=str(config.DOSSIER_DOCKER),
         dockerfile="sandbox.Dockerfile",
-        tag=config.SANDBOX_IMAGE,
+        tag=image_sandbox(),
         labels={"testgen.empreinte": empreinte_docker()},
         rm=True,
     )
     _verifier_image.cache_clear()
+    image_sandbox.cache_clear()
 
 
 def image_a_jour() -> bool:
     try:
-        image = _client().images.get(config.SANDBOX_IMAGE)
+        image = _client().images.get(image_sandbox())
     except ImageNotFound:
         return False
     return (image.labels or {}).get("testgen.empreinte") == empreinte_docker()
@@ -111,7 +121,7 @@ def image_a_jour() -> bool:
 def _verifier_image() -> None:
     if not image_a_jour():
         raise RuntimeError(
-            f"Image {config.SANDBOX_IMAGE} absente ou obsolète (docker/ a changé) : "
+            f"Image {image_sandbox()} absente (docker/ a changé) : "
             "lancez `uv run testgen build-sandbox`."
         )
 
@@ -127,7 +137,7 @@ def _executer_conteneur(payload: dict, timeout_s: int) -> tuple[dict | None, str
         return None, f"payload trop gros ({len(encode)} octets compressés)", False
 
     conteneur = _client().containers.create(
-        config.SANDBOX_IMAGE,
+        image_sandbox(),
         network_disabled=True,                       # aucun réseau
         mem_limit=config.SANDBOX_MEMOIRE,            # 512 Mo
         memswap_limit=config.SANDBOX_MEMOIRE,        # pas de swap en plus
