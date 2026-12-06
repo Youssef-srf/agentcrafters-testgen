@@ -130,6 +130,10 @@ agentcrafters-testgen/
 - Critique : appelé seulement sur les tests valides qui apporteraient une branche ou un mutant (le code pré-filtre),
   4 jugements + 2 réparations max par tour, pour tenir dans 12 appels.
 - Exécuteur : apport PROPRE de chaque test (couverture du test seul, mode `par_test` du runner ; mutants qu'il tue).
+- E et E-chaîne partagent VOLONTAIREMENT le cache (même prompt, même répétition -> même réponse) : tirages
+  communs, comparaison appariée qui isole l'effet de la topologie. Leurs résultats ne diffèrent que si le
+  superviseur choisit un autre chemin que la chaîne ; l'analyse (`eval/metrics.py`, `divergences`) compte ces
+  unités et ne mesure l'écart E-chaîne - E que sur elles (`results/<campagne>_divergences.csv`, `topologies.tex`).
 - Mesure finale de D/E identique à A/B/C : la suite acceptée est réexécutée et mutée en entier.
 - Étape 7 : l'orchestrateur n'appelle plus le bac à sable ; `mcp_client.py` lance le serveur `testlab` en
   sous-processus stdio et passe par `tools/call` (`get_coverage_gaps`, `run_tests`, `run_mutants`). Le serveur
@@ -178,6 +182,8 @@ uv run python -m eval.split --test30            # (déjà fait, versionné) 30 t
 uv run python -m eval.estimation                # durée d'une passe (débit mesuré, 503 compris)
 Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','scripts\campagne_finale.ps1' -WindowStyle Minimized   # étape 9, processus indépendant
 Get-Content results\campagnes\test_final_gemma.log -Wait -Tail 20   # suivi de la campagne finale
+Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','scripts\campagne_cible.ps1' -WindowStyle Minimized   # cible FastAPI, APRÈS test30
+uv run python -m eval.metrics --campagne cible_final_gemma --partie cible   # 1 tâche : résultats descriptifs (5 bugs)
 uv run python -m eval.journal --campagne dev_ABC_gemma --tache HumanEval_28 --configs A,B,C --raison "504 persistants"  # marquer non aboutie
 uv run python -m eval.metrics --campagne test_final_gemma --partie test30   # synthèse, IC 95 %, Wilcoxon apparié + Holm
 uv run python -m eval.figures --campagne test_final_gemma --partie test30   # results/figures/*.pdf, results/tables/*.tex
