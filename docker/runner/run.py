@@ -69,11 +69,14 @@ def lire_couverture(chemin: Path, fichier_module: str) -> dict | None:
                 "branches_totales": resume.get("num_branches", 0),
                 "lignes_manquantes": info.get("missing_lines", []),
                 "branches_manquantes": info.get("missing_branches", []),
+                "lignes_executees": info.get("executed_lines", []),
+                "branches_executees": info.get("executed_branches", []),
             }
     # Module jamais importé par les tests : couverture nulle.
     return {
         "lignes_couvertes": 0, "lignes_totales": 0, "branches_couvertes": 0,
         "branches_totales": 0, "lignes_manquantes": [], "branches_manquantes": [],
+        "lignes_executees": [], "branches_executees": [],
     }
 
 
@@ -109,6 +112,29 @@ def executer_mutants(payload: dict) -> dict:
     return {"mutants": resultats, "restants": restants}
 
 
+def couverture_par_test(payload: dict) -> dict:
+    """Couverture de chaque fonction de test exécutée SEULE (pour mesurer son apport propre)."""
+    debut = time.monotonic()
+    budget = float(payload["budget_s"])
+    limite = float(payload["timeout_test_s"])
+    module = payload["module"]
+    resultats, restants = {}, []
+    for k, nom in enumerate(payload["tests"]):
+        if resultats and time.monotonic() - debut + limite > budget:
+            restants = payload["tests"][k:]
+            break
+        fichier_cov = WORK / f"cov_{k}.json"
+        commande = commande_pytest(payload, WORK / f"junit_t{k}.xml")
+        commande[3] = f"{payload['test_file']}::{nom}"  # ne sélectionne que cette fonction
+        commande += [f"--cov={module}", "--cov-branch", f"--cov-report=json:{fichier_cov}", "--cov-report="]
+        try:
+            subprocess.run(commande, cwd=WORK, capture_output=True, text=True, timeout=limite)
+            resultats[nom] = lire_couverture(fichier_cov, f"{module}.py")
+        except subprocess.TimeoutExpired:
+            resultats[nom] = None
+    return {"par_test": resultats, "restants": restants}
+
+
 def main() -> None:
     payload = json.loads(zlib.decompress(base64.b64decode(os.environ.pop("TESTGEN_PAYLOAD"))))
     for nom, contenu in payload["files"].items():
@@ -116,6 +142,9 @@ def main() -> None:
 
     if payload.get("mode") == "mutants":
         print(MARQUEUR + json.dumps(executer_mutants(payload)))
+        return
+    if payload.get("mode") == "par_test":
+        print(MARQUEUR + json.dumps(couverture_par_test(payload)))
         return
 
     module = payload.get("module", "solution")

@@ -45,6 +45,8 @@ class Couverture(BaseModel):
     branches_totales: int
     lignes_manquantes: list[int] = []
     branches_manquantes: list[list[int]] = []  # paires [ligne_depart, ligne_arrivee]
+    lignes_executees: list[int] = []
+    branches_executees: list[list[int]] = []
 
     @property
     def taux_lignes(self) -> float:
@@ -232,5 +234,44 @@ def run_mutants_in_sandbox(
             resultats[m["id"]] = ExecutionMutant.model_validate(m)
         if restants == brut["restants"]:  # garde-fou : aucun progrès
             raise RuntimeError("le conteneur n'a traité aucun mutant")
+        restants = brut["restants"]
+    return resultats
+
+
+def run_couverture_par_test(
+    source: str,
+    tests: str,
+    noms: list[str],
+    *,
+    module: str = "solution",
+    timeout_s: int = config.SANDBOX_TIMEOUT_S,
+    per_test_timeout: int = config.PYTEST_TIMEOUT_S,
+) -> dict[str, Couverture | None]:
+    """Couverture de chaque fonction de test exécutée seule ({nom: Couverture, None si délai dépassé}).
+
+    Même découpage que pour les mutants : un conteneur traite autant de tests que
+    son budget de temps le permet, le reste part dans un conteneur neuf.
+    """
+    fichier_test = f"test_{module}.py"
+    restants = list(noms)
+    resultats: dict[str, Couverture | None] = {}
+    while restants:
+        payload = {
+            "mode": "par_test",
+            "files": {f"{module}.py": source, fichier_test: tests},
+            "test_file": fichier_test,
+            "module": module,
+            "per_test_timeout": per_test_timeout,
+            "timeout_test_s": per_test_timeout + 5,
+            "budget_s": timeout_s - 5,
+            "tests": restants,
+        }
+        brut, erreur, _ = _executer_conteneur(payload, timeout_s)
+        if brut is None:
+            raise RuntimeError(f"échec de la couverture par test : {erreur}")
+        for nom, cov in brut["par_test"].items():
+            resultats[nom] = Couverture.model_validate(cov) if cov else None
+        if restants == brut["restants"]:
+            raise RuntimeError("le conteneur n'a mesuré aucun test")
         restants = brut["restants"]
     return resultats

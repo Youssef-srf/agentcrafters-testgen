@@ -118,11 +118,16 @@ agentcrafters-testgen/
    Répétitions : 3 pour C, D, E et les deux topologies ; 1 pour A et B ; à ajuster au quota journalier.
 10. README (architecture, commande de reproduction, résultats) et commande de démo `testgen run --task HumanEval_0 --config E`.
 
-## Choix de conception de l'étape 5
+## Choix de conception des étapes 5 et 6
 
 - A, B et le 1er tour de C envoient le même prompt (même répétition) : réponse partagée par le cache, comparaison appariée.
 - Couverture et mutation sont toujours mesurées sur les seuls tests valides (3/3) ; A livre aussi ses tests faux,
   donc « bug détecté » exige une suite verte sur le code correct.
+- D et E ne diffèrent que par les mutants survivants donnés à l'Analyste (ablation propre).
+- Critique : appelé seulement sur les tests valides qui apporteraient une branche ou un mutant (le code pré-filtre),
+  4 jugements + 2 réparations max par tour, pour tenir dans 12 appels.
+- Exécuteur : apport PROPRE de chaque test (couverture du test seul, mode `par_test` du runner ; mutants qu'il tue).
+- Mesure finale de D/E identique à A/B/C : la suite acceptée est réexécutée et mutée en entier.
 
 ## Commandes
 
@@ -141,6 +146,7 @@ uv run testgen llm-ping --agent critique   # démo étape 4 : appel réel puis c
 uv run python -m eval.estimation           # estimation appels / durée des campagnes
 uv run python -m eval.run_campaign --configs A,B,C --partie dev   # démo étape 5 (reprise : relancer la même commande)
 uv run python -m eval.relire_traces --campagne dev_ABC_gemma --n 20  # relecture de 20 appels LLM
+uv run python -m eval.run_campaign --configs D,E,E-chaine --partie dev   # étape 6 (D, E superviseur, E en chaîne)
 uv run pytest -m "not reseau"   # tests sans appel réel à l'API
 ```
 

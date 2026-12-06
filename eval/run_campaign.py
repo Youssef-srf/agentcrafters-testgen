@@ -24,13 +24,19 @@ from rich.table import Table
 from eval.journal import JournalCampagne
 from eval.verite_terrain import source_buggee
 from testgen import config, sandbox
-from testgen.configurations import CONFIGURATIONS, ResultatConfiguration
+from functools import partial
+
+from testgen.configurations import CONFIGURATIONS as CONFIGURATIONS_ABC
+from testgen.configurations import ResultatConfiguration
+from testgen.graph import executer_graphe
 from testgen.debit import QuotaJournalierEpuise
 from testgen.execution import assembler, nom_fonction
 from testgen.tasks import Tache, charger_taches
 from testgen.tracing import trace_vers
 
 console = Console()
+# A, B, C (étape 5) ; D, E en superviseur et E en chaîne linéaire (étape 6).
+CONFIGURATIONS = {**CONFIGURATIONS_ABC, **{nom: partial(executer_graphe, nom) for nom in ("D", "E", "E-chaine")}}
 COLONNES_MOYENNES = ["tests_generes", "nb_valides", "taux_valides", "suite_verte", "couverture_lignes",
                      "couverture_branches", "score_mutation", "bug_detecte", "tours", "appels_llm",
                      "jetons_entree", "jetons_sortie", "duree_s"]
