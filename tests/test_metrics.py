@@ -69,3 +69,17 @@ def test_categorie_des_echecs():
     assert categorie_echec("NameError: name 'math' is not defined") == "import"
     assert categorie_echec("AssertionError: assert 3 == 4") == "oracle faux"
     assert categorie_echec("TypeError: unsupported operand") == "autre"
+
+
+def test_divergences_seulement_ou_le_superviseur_change_de_chemin():
+    from eval.metrics import chemin, divergences
+    tour = [{"evenement": e} for e in ("analyste", "generateur", "executeur", "critique", "filtre", "fin_de_tour")]
+    sans_analyste = [{"evenement": e} for e in ("generateur", "executeur", "critique", "filtre", "fin_de_tour")]
+    assert chemin([{"evenement": "plan"}] + tour) == chemin(tour)   # le plan du superviseur ne compte pas
+    ligne = lambda c, t, h, m: {"configuration": c, "task_id": t, "repetition": 0, "historique": h,  # noqa: E731
+                                "couverture_branches": m, "score_mutation": m, "bug_detecte": 1.0, "appels_llm": 6}
+    df = pd.DataFrame([ligne("E", "t1", [{"evenement": "plan"}] + tour, 0.9), ligne("E-chaine", "t1", tour, 0.9),
+                       ligne("E", "t2", sans_analyste, 0.5), ligne("E-chaine", "t2", tour, 0.8)])
+    d = divergences(df)
+    assert d["unites"] == 2 and d["unites_divergentes"] == 1 and d["taches_divergentes"] == ["t2"]
+    assert d["ecarts"].set_index("metrique").loc["score_mutation", "difference"] == pytest.approx(0.3)

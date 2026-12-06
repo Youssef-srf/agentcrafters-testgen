@@ -121,12 +121,17 @@ def origine_par_tache(partie: str) -> pd.DataFrame | None:
         mut = pd.read_csv(config.DOSSIER_RESULTATS / f"mutation_origine_{fichier}.csv")
     except FileNotFoundError:
         return None
+    if "bug" in verif:   # cible d'intégration : une ligne par bug injecté -> part des bugs détectés
+        verif = verif.groupby("task_id").agg(
+            passe_sur_correct=("passe_sur_correct", "all"), couverture_lignes=("couverture_lignes", "mean"),
+            couverture_branches=("couverture_branches", "mean"), echoue_sur_buggee=("echoue_sur_buggee", "mean"),
+        ).reset_index()
     df = verif.merge(mut[["task_id", "score"]], on="task_id", how="left")
     return pd.DataFrame({
         "configuration": ORIGINE, "task_id": df.task_id, "taux_valides": df.passe_sur_correct.astype(float),
         "suite_verte": df.passe_sur_correct.astype(float), "couverture_lignes": df.couverture_lignes,
         "couverture_branches": df.couverture_branches, "score_mutation": df.score,
-        "bug_detecte": (df.passe_sur_correct & df.echoue_sur_buggee).astype(float),
+        "bug_detecte": df.passe_sur_correct.astype(float) * df.echoue_sur_buggee.astype(float),
     })
 
 
@@ -185,6 +190,39 @@ def comparer(pt: pd.DataFrame, a: str, b: str, metrique: str) -> dict:
     return res
 
 
+# --- Topologies : où le superviseur s'écarte-t-il de la chaîne ? -----------------------------------
+ETAPES = {"analyste", "generateur", "executeur", "critique", "filtre", "fin_de_tour"}
+
+
+def chemin(historique: list[dict]) -> tuple[str, ...]:
+    """Suite des étapes exécutées (sans les appels au plan du superviseur, absents de la chaîne)."""
+    return tuple(e["evenement"] for e in historique or [] if e.get("evenement") in ETAPES)
+
+
+def divergences(df: pd.DataFrame, a: str = "E", b: str = "E-chaine") -> dict:
+    """E et E-chaîne partagent le cache (tirages communs) : leurs résultats ne peuvent différer que
+    là où le superviseur choisit un autre chemin que la chaîne. Compte ces unités (tâche, passe) et,
+    sur elles SEULEMENT, mesure l'écart b - a."""
+    x = df[df.configuration == a].set_index(["task_id", "repetition"])
+    y = df[df.configuration == b].set_index(["task_id", "repetition"])
+    communes = x.index.intersection(y.index)
+    if communes.empty:
+        return {}
+    differents = [k for k in communes if chemin(x.loc[k, "historique"]) != chemin(y.loc[k, "historique"])]
+    res = {"unites": len(communes), "unites_divergentes": len(differents),
+           "taches": len({k[0] for k in communes}), "taches_divergentes": sorted({k[0] for k in differents})}
+    if differents:
+        lignes = []
+        for m in ["couverture_branches", "score_mutation", "bug_detecte", "appels_llm"]:
+            xa, yb = x.loc[differents, m].astype(float), y.loc[differents, m].astype(float)
+            diff = yb - xa
+            p = wilcoxon(diff).pvalue if (diff != 0).sum() > 0 else 1.0
+            lignes.append({"metrique": m, "moyenne_a": xa.mean(), "moyenne_b": yb.mean(), "difference": diff.mean(),
+                           "gagne": int((diff > 0).sum()), "perd": int((diff < 0).sum()), "p": float(p)})
+        res["ecarts"] = pd.DataFrame(lignes)
+    return res
+
+
 def tests_wilcoxon(pt: pd.DataFrame, paires: list[tuple[str, str]], metriques: list[str]) -> pd.DataFrame:
     presentes = set(pt.configuration)
     lignes = [comparer(pt, a, b, m) for m in metriques for a, b in paires if a in presentes and b in presentes]
@@ -215,7 +253,7 @@ def tout_calculer(campagne: str, partie: str) -> dict:
     except Exception:   # traces absentes : les incidents ne sont qu'un complément
         incidents = pd.DataFrame()
     return {"unites": df, "par_tache": pt, "synthese": syn, "wilcoxon": pd.concat([wil, cout]),
-            "configs": configs, "incidents": incidents, "perimetre": per}
+            "configs": configs, "incidents": incidents, "perimetre": per, "divergences": divergences(df)}
 
 
 # --- Affichage ---------------------------------------------------------------------------------
@@ -244,6 +282,9 @@ def main(campagne: str = "dev_ABC_gemma", partie: str = "dev") -> None:
                       f"{getattr(l, 'appels_llm', float('nan')):.1f}", f"{getattr(l, 'jetons_entree', float('nan')):.0f}")
     console.print(table)
 
+    if len(per["retenues"]) < 6:
+        console.print(f"[yellow]{len(per['retenues'])} tâche(s) : le Wilcoxon apparié ne peut pas conclure (il faut au "
+                      "moins 6 tâches pour p < 0,05) ; résultats descriptifs (moyenne des passes).[/yellow]")
     t = Table(title="Wilcoxon signé apparié (b contre a), p corrigée par Holm par métrique")
     for e in ["a", "b", "métrique", "tâches", "moy. a", "moy. b", "+/-/=", "p", "p Holm"]:
         t.add_column(e, justify="right")
@@ -252,6 +293,17 @@ def main(campagne: str = "dev_ABC_gemma", partie: str = "dev") -> None:
                   f"{l.moyenne_b:.3f}", f"{l.gagne}/{l.perd}/{l.egal}", f"{l.p:.3g}",
                   f"[bold]{l.p_holm:.3g}[/bold]" if l.p_holm < 0.05 else f"{l.p_holm:.3g}")
     console.print(t)
+
+    dv = r["divergences"]
+    if dv:
+        console.print(f"Topologies (cache partagé, tirages communs) : le superviseur s'écarte de la chaîne sur "
+                      f"{dv['unites_divergentes']}/{dv['unites']} unités (tâche x passe), "
+                      f"{len(dv['taches_divergentes'])}/{dv['taches']} tâches : {', '.join(dv['taches_divergentes']) or '-'}")
+        if "ecarts" in dv:
+            for l in dv["ecarts"].itertuples():
+                console.print(f"  sur ces unités, {NOMS[l.metrique]} : E {l.moyenne_a:.3f}, E-chaîne {l.moyenne_b:.3f} "
+                              f"(écart {l.difference:+.3f}, +{l.gagne}/-{l.perd}, Wilcoxon p = {l.p:.3g})")
+            dv["ecarts"].to_csv(config.DOSSIER_RESULTATS / f"{campagne}_divergences.csv", index=False)
     console.print(f"écrit : results/{campagne}_synthese.csv, results/{campagne}_wilcoxon.csv")
 
 

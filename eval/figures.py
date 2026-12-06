@@ -166,7 +166,7 @@ def table_ablation(syn: pd.DataFrame, wil: pd.DataFrame, configs: list[str]) -> 
     )
 
 
-def table_topologies(syn: pd.DataFrame, wil: pd.DataFrame) -> str:
+def table_topologies(syn: pd.DataFrame, wil: pd.DataFrame, dv: dict | None = None) -> str:
     s = syn.set_index("configuration")
     lignes = []
     for c, nom in [("E", "Superviseur (étoile)"), ("E-chaine", "Chaîne linéaire")]:
@@ -179,10 +179,21 @@ def table_topologies(syn: pd.DataFrame, wil: pd.DataFrame) -> str:
     lignes.append(["$p$ (Wilcoxon, Holm)", "", _p(p_contre(wil, a, b, "couverture_branches")),
                    _p(p_contre(wil, a, b, "score_mutation")), _p(p_contre(wil, a, b, "bug_detecte")),
                    _p(p_contre(wil, a, b, "appels_llm")), _p(p_contre(wil, a, b, "jetons_entree"))])
+    note = ("Les deux topologies partagent le cache des réponses (tirages communs) : leurs résultats ne "
+            "diffèrent que lorsque le superviseur choisit un autre chemin que la chaîne.")
+    if dv and "ecarts" in dv:
+        e = dv["ecarts"].set_index("metrique")
+        lignes.append([f"Chemins différents : {dv['unites_divergentes']}/{dv['unites']} unités", "",
+                       *[_pct(e.loc[m, "difference"]) for m in ("couverture_branches", "score_mutation", "bug_detecte")],
+                       f"{e.loc['appels_llm', 'difference']:+.1f}", ""])
+        note += (" Dernière ligne : écart moyen (chaîne $-$ superviseur, en points) sur ces seules unités "
+                 f"({len(dv['taches_divergentes'])} tâches sur {dv['taches']}).")
+    elif dv:
+        note += f" Chemins différents : 0 unité sur {dv['unites']}."
     return _tableau(
         "lrrrrrr", ["Topologie", "Tâches", "Branches", "Mutation", "Bug dét.", "Appels", "Jetons entrée"],
         [[_virgule(x) for x in l] for l in lignes],
-        "Configuration E : superviseur contre chaîne linéaire, même budget (12 appels).", "tab:topologies",
+        "Configuration E : superviseur contre chaîne linéaire, même budget (12 appels).", "tab:topologies", note,
     )
 
 
@@ -220,7 +231,7 @@ def main(campagne: str = "dev_ABC_gemma", partie: str = "dev") -> None:
     figure_ablation(syn, configs, FIGURES / "ablation.pdf")
     figure_cout_gain(syn, configs, FIGURES / "cout_gain.pdf")
     (TABLES / "ablation.tex").write_text(table_ablation(syn, wil, configs), encoding="utf-8")
-    (TABLES / "topologies.tex").write_text(table_topologies(syn, wil), encoding="utf-8")
+    (TABLES / "topologies.tex").write_text(table_topologies(syn, wil, r["divergences"]), encoding="utf-8")
     (TABLES / "cout.tex").write_text(table_cout(syn, r["incidents"], configs), encoding="utf-8")
     console.print(f"Campagne {campagne} ({', '.join(configs)}) : écrit results/figures/ablation.pdf, "
                   "cout_gain.pdf ; results/tables/ablation.tex, topologies.tex, cout.tex")
