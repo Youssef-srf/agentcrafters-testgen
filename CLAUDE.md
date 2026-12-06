@@ -1,0 +1,122 @@
+# CLAUDE.md — AgentCrafters : agent de génération et de validation de tests
+
+Projet noté du module IA agentique (Master IA, FSBM, Pr Chemlal), sujet n°19 du catalogue.
+Équipe : Youssef Sarraf et Sifeddine Legnioui. Soutenances à partir de la semaine du 14 décembre 2026.
+Le guide complet (notions, architecture, schémas, évaluation) est dans le document « Projet n°19 — AgentCrafters »,
+onglet « Guide de réalisation ». Ce fichier en est le résumé opérationnel.
+
+## Objectif
+
+Un système multi-agents qui écrit des tests pytest pour du code Python, les exécute dans Docker,
+et ne garde que les tests qui passent sur le code correct, sont jugés pertinents et détectent des mutants.
+Évalué sur HumanEvalPack (Python) et sur un petit service FastAPI à nous.
+
+## Façon de travailler
+
+- Claude écrit le code ; Youssef ne code pas lui-même mais doit tout comprendre pour la soutenance.
+- Avancer étape par étape (liste plus bas). Une étape est finie quand ses tests passent et que sa commande de démo marche.
+- À la fin de chaque étape, écrire un résumé de 5 lignes maximum : ce qui a été fait, comment le vérifier,
+  et ce qu'il faut savoir expliquer au jury. Puis attendre la validation avant l'étape suivante.
+- Objectif de délai : code terminé en deux jours. Préférer une version simple qui marche à une version complète cassée.
+- Langue : commentaires et docstrings en français, noms de variables comme dans le guide.
+
+## Règles d'architecture (non négociables)
+
+1. Le LLM ne produit que du texte. Aucun code généré ne s'exécute hors du conteneur Docker du bac à sable
+   (pas de `exec()` dans le processus hôte).
+2. Bac à sable : conteneur neuf par exécution, `network_disabled=True`, 512 Mo, 1 CPU, 128 processus max,
+   système de fichiers en lecture seule sauf `/work` en tmpfs, utilisateur non root, aucun secret monté,
+   30 s par exécution, `pytest-timeout` 5 s par test.
+3. Les actions sur le code passent par le serveur MCP `testlab` (SDK `mcp` v2, classe `MCPServer`).
+   À partir de l'étape 7, l'orchestrateur ne lance plus aucun conteneur lui-même.
+4. Toute sortie de LLM est validée par un modèle pydantic ; en cas de `ValidationError`, renvoyer l'erreur
+   exacte au modèle, 2 fois au plus.
+5. La décision d'accepter un test est du code, jamais un avis de LLM :
+   passe 3 fois sur 3 sur le code correct, score de grille >= 5/6, et gagne de la couverture de branches
+   ou tue un nouveau mutant.
+6. Arrêt : objectifs atteints (90 % des branches, 85 % des mutants), 2 tours sans progrès, 5 tours, ou 12 appels LLM par tâche.
+7. `buggy_solution` de HumanEvalPack n'est JAMAIS visible des agents ni exposé par le serveur MCP :
+   seul le code d'évaluation l'utilise.
+8. Aucun réglage de prompt ou de seuil sur le jeu de test : uniquement sur le jeu de développement.
+9. Une ligne JSONL de trace par appel LLM ou outil : horodatage, agent, entrée, sortie brute, modèle, jetons.
+10. Aucun service payant. La clé `GEMINI_API_KEY` vient d'une variable d'environnement ou d'un `.env`
+    listé dans `.gitignore` ; elle n'est jamais écrite dans le code ni dans les traces.
+
+## Stack
+
+- Python 3.11, environnement dédié (uv ou conda). Travailler sous Ubuntu ou WSL 2.
+- `langgraph` 1.2.x, `pydantic` 2, `google-genai` (pas `google-generativeai`, déprécié), `mcp` v2, `docker`,
+  `datasets`, `pytest`, `pytest-cov`, `pytest-timeout`, `mutmut`, `fastapi`, `httpx`, `pandas`, `matplotlib`,
+  `scipy`, `typer`, `rich`.
+- Modèles Gemini (offre gratuite) : générateur sur un Flash-Lite (le TP utilise `gemini-3.5-flash-lite`),
+  superviseur et critique sur un Flash. Vérifier les noms disponibles avec `client.models.list()` et les mettre
+  dans `config.py`. Gérer les erreurs 429 par attente exponentielle.
+- Cache des réponses LLM par empreinte du prompt (SQLite) : une relance ne doit rien coûter.
+- Secours pour développer sans quota : Ollama `qwen2.5-coder:3b`. Jamais pour les résultats finaux.
+
+## Agents
+
+| Agent | Modèle | Sortie |
+| --- | --- | --- |
+| Superviseur | Flash | `Plan` : étapes parmi un registre fermé (`analyste`, `generateur`, `executeur`, `critique`) |
+| Analyste-Couverture | outil + Flash-Lite | liste de `TestIntent` à partir des lignes/branches manquantes et mutants survivants |
+| Générateur-Tests | Flash-Lite | `GeneratedTest` : une fonction pytest par intention |
+| Exécuteur-Validation | aucun | `ExecReport` : statut x3, traces, couverture, mutants tués |
+| Critique-Pertinence | Flash | `Rubric` (6 booléens) pour un test qui passe, `Repair` pour un test qui échoue ; un test à la fois |
+
+Grille : `affirme_un_comportement`, `oracle_issu_de_la_spec`, `deterministe`, `un_seul_comportement`,
+`nom_descriptif`, `pas_de_doublon`. La somme est faite par le code.
+
+Topologies à comparer, même budget : superviseur (étoile, tous les agents reviennent au superviseur, le LLM
+du superviseur n'est appelé qu'une fois par tour) et chaîne linéaire (arêtes fixes). `recursion_limit` = garde-fou.
+
+## Structure du dépôt
+
+```
+agentcrafters-testgen/
+├── CLAUDE.md
+├── pyproject.toml
+├── README.md
+├── docker/sandbox.Dockerfile, docker/runner/run.py
+├── src/testgen/  config, llm, schemas, state, prompts/, agents/, filtre, graph,
+│                 mcp_server/server.py, mcp_client, sandbox, mutation, tasks, tracing, cli
+├── targets/library_api/   service FastAPI + bugs/bug_01.patch à bug_05.patch
+├── eval/  split.py, run_campaign.py, metrics.py, figures.py
+├── tests/   tests du système lui-même
+├── results/  CSV
+└── traces/   JSONL
+```
+
+## Étapes (dans l'ordre)
+
+1. Socle : pyproject, config, image du bac à sable, `run_in_sandbox`.
+   Fini quand : un test écrit à la main sur HumanEval/0 renvoie sa couverture ; un test vérifie que le réseau est coupé.
+2. Données : chargement de `bigcode/humanevalpack` (Python), `split.py` (graine 42 : 40 dev, 60 test).
+   Fini quand : les tests d'origine passent sur `canonical_solution` et échouent sur `buggy_solution` pour toutes les tâches dev.
+3. Mutation : 6 opérateurs `ast` (comparaison, arithmétique, booléen, constante, condition, retour), score, diffs.
+   Fini quand : score de mutation des tests d'origine calculé sur les 40 tâches dev.
+4. LLM et traces : `llm.py` (JSON + pydantic + 2 relances + cache + jetons + backoff 429), `tracing.py`.
+5. Configurations A (un appel), B (génération + exécution), C (réflexion avec retour externe).
+   Fini quand : tableau A/B/C sur les 40 tâches dev, et 20 traces relues.
+6. Agents, filtre, graphe superviseur : configurations D (+ critique) et E (+ mutants survivants), plus la chaîne linéaire.
+7. Serveur MCP `testlab` (tools `get_coverage_gaps`, `run_tests`, `run_mutants` ; resources `source://`, `spec://` ;
+   prompts `generer_tests`, `critiquer_test`) et client. Fini quand : tout passe par `tools/call`.
+8. Cible d'intégration : service FastAPI (6 à 8 routes, SQLite), 5 bugs injectés, mode intégration du générateur.
+9. Évaluation : `run_campaign.py`, métriques (tests valides, couverture lignes/branches, score de mutation mutmut,
+   détection du bug réel, coût, rejet du critique), Wilcoxon apparié, figures. Référence : tests d'origine.
+   Répétitions : 3 pour C, D, E et les deux topologies ; 1 pour A et B ; à ajuster au quota journalier.
+10. README (architecture, commande de reproduction, résultats) et commande de démo `testgen run --task HumanEval_0 --config E`.
+
+## Commandes
+
+Environnement réel : Windows + Docker Desktop, terminal PowerShell, Python 3.11.17 géré par uv.
+
+```powershell
+uv sync                         # installation (crée .venv avec Python 3.11.17)
+uv run testgen build-sandbox    # construit l'image testgen-sandbox:latest
+uv run pytest                   # tests du système
+uv run testgen check-sandbox    # démo étape 1 : HumanEval/0, statut x3 + couverture
+```
+
+Note : le payload est transmis au conteneur par la variable d'environnement `TESTGEN_PAYLOAD`
+(zlib + base64, 120 Ko max) et non par montage : Docker Desktop refuse les montages lancés depuis PowerShell.
