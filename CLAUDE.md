@@ -13,7 +13,7 @@ et ne garde que les tests qui passent sur le code correct, sont jugés pertinent
 
 ## Façon de travailler
 
-- Claude écrit le code ; Youssef ne code pas lui-même mais doit tout comprendre pour la soutenance.
+- Développement assisté par Claude Code dans le cadre des règles ci-dessous ; l'équipe valide chaque étape et doit pouvoir tout expliquer à la soutenance.
 - Avancer étape par étape (liste plus bas). Une étape est finie quand ses tests passent et que sa commande de démo marche.
 - À la fin de chaque étape, écrire un résumé de 5 lignes maximum : ce qui a été fait, comment le vérifier,
   et ce qu'il faut savoir expliquer au jury. Puis attendre la validation avant l'étape suivante.
@@ -44,10 +44,12 @@ et ne garde que les tests qui passent sur le code correct, sont jugés pertinent
 
 ## Stack
 
-- Python 3.11, environnement dédié (uv ou conda). Travailler sous Ubuntu ou WSL 2.
+- Python 3.11.17 géré par uv (`.venv`). Environnement réel : Windows 11, Docker Desktop, terminal PowerShell.
 - `langgraph` 1.2.x, `pydantic` 2, `google-genai` (pas `google-generativeai`, déprécié), `mcp` v2, `docker`,
-  `datasets`, `pytest`, `pytest-cov`, `pytest-timeout`, `mutmut`, `fastapi`, `httpx`, `pandas`, `matplotlib`,
+  `datasets`, `pytest`, `pytest-cov`, `pytest-timeout`, `fastapi`, `httpx`, `pandas`, `matplotlib`,
   `scipy`, `typer`, `rich`.
+- `mutmut` n'est finalement pas utilisé (il ne fonctionne pas sous Windows) : tous les scores de mutation
+  viennent du moteur `ast` à 6 opérateurs (`src/testgen/mutation.py`).
 - Modèles (API Google AI Studio, offre gratuite), en profils dans `config.py` (`TESTGEN_PROFIL`) :
   - profil `gemma` (principal) : `gemma-4-31b-it` pour TOUS les agents (rôles et prompts distincts).
     Limites : 30 req/min, 16 000 jetons d'entrée/min, 14 400 req/jour, partagées entre les 4 agents

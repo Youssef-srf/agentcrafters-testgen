@@ -9,8 +9,6 @@ avec une ablation des configurations A à E et une comparaison des topologies su
 
 Projet du module IA agentique (Master IA, FSBM). Détails de conception : `CLAUDE.md`.
 
-Rapport et slides : dossiers `rapport/` et `soutenance/` (ajoutés par Sifeddine Legnioui).
-
 ## Architecture
 
 ```mermaid
@@ -145,11 +143,19 @@ uv run testgen check-sandbox     # un test sur HumanEval/0 dans le conteneur : s
 uv run pytest -m "not reseau"    # tests du système, sans appel à l'API
 ```
 
+Le premier lancement télécharge HumanEvalPack (`bigcode/humanevalpack`) depuis Hugging Face : Internet est
+nécessaire une fois, ensuite le jeu de données est lu dans le cache local de Hugging Face.
+
 ## Démo
 
 Rejoue deux unités des campagnes finales **uniquement depuis le cache** des réponses du LLM
 (`.cache/llm_cache.sqlite`) : aucune clé, aucun appel à l'API. Agents, serveur MCP et tests dans Docker
-sont réellement exécutés. Prérequis : Docker Desktop lancé, image construite (`uv run testgen build-sandbox`).
+sont réellement exécutés. Prérequis : Docker Desktop lancé, image construite (`uv run testgen build-sandbox`),
+HumanEvalPack déjà téléchargé (la démo le lit hors ligne).
+
+Ce cache local `.cache/llm_cache.sqlite` est produit par les campagnes et **n'est pas versionné** (`.gitignore`) :
+sur un clone neuf, il faut d'abord relancer les campagnes concernées (ou recopier le fichier) pour que la
+démo trouve les réponses.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\demo.ps1            # les deux parties
