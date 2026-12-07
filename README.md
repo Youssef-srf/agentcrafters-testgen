@@ -46,8 +46,8 @@ flowchart TB
 
     subgraph EVAL["Banc d'évaluation séparé (eval/)"]
         CAMP["run_campaign<br/>configs A à E, E-chaîne, passes"]
-        VT["verite_terrain / cible<br/>buggy_solution, tests d'origine, bugs injectés"]
-        MET["metrics, figures<br/>Wilcoxon apparié + Holm"]
+        VT["Vérité terrain (verite_terrain, cible)<br/>solution buggée, tests d'origine, bugs injectés<br/>jamais vue par les agents"]
+        MET["Métriques (metrics, figures)<br/>Wilcoxon apparié + Holm, figures"]
     end
 
     CAMP --> ORCH
