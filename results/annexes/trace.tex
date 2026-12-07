@@ -1,0 +1,51 @@
+% Annexe : trace commentée d'une unité E (superviseur) de la campagne test_final_gemma.
+% Unité E | HumanEval_29 (filter_by_prefix) | passe 2 : objectifs atteints en 1 tour, 6 appels LLM.
+% Source : traces/test_final_gemma/E_HumanEval_29_r1.jsonl et results/campagnes/test_final_gemma.jsonl
+% (extraits abrégés, « [...] » marque une coupe). Préambule : \usepackage{listings} ; style « prompt »
+% défini dans prompts.tex (inclure prompts.tex avant, ou copier \lstdefinestyle).
+\begin{lstlisting}[style=prompt]
+# 0. État initial, par le serveur MCP testlab (tools/call, aucun LLM)
+get_coverage_gaps(HumanEval_29) -> lignes [1, 4, 11], branches [] (aucune), lignes_manquantes [1, 4, 11]
+run_mutants(HumanEval_29)       -> 2 mutants, ligne 11 :
+   m01 retour    : return [x for x in strings if x.startswith(prefix)] -> return None
+   m02 condition : ... if x.startswith(prefix)  ->  ... if not x.startswith(prefix)
+
+# 1. Superviseur (appel 1) -> Plan
+{"etapes": ["analyste", "generateur", "executeur", "critique"],
+ "justification": "C'est le premier tour, il faut d'abord analyser les lacunes pour définir des
+  intentions de test, puis générer, exécuter et critiquer les tests initiaux."}
+
+# 2. Analyste (appel 2) -> 3 intentions (E : il voit les mutants survivants)
+{"cible": "ligne 11",   "entree": "(['abc', 'bcd', 'cde', 'array'], 'a')", "attendu": "['abc', 'array'] [...]"}
+{"cible": "mutant m01", "entree": "([], 'a')",                "attendu": "[] car la liste d'entrée est vide [...]"}
+{"cible": "mutant m02", "entree": "(['apple', 'banana'], 'a')", "attendu": "['apple'] [...]"}
+
+# 3. Générateur (appel 3) -> 3 GeneratedTest, dont :
+def test_filter_by_prefix_standard_filtering():
+    import pytest
+    assert filter_by_prefix(['abc', 'bcd', 'cde', 'array'], 'a') == ['abc', 'array']
+
+# 4. Exécuteur (aucun LLM ; run_tests puis run_mutants dans le conteneur Docker)
+statuts : les 3 tests -> [passed, passed, passed]  (valides 3/3)
+couverture : 3/3 lignes ; tueurs : m01 <- les 3 tests ; m02 <- standard_filtering, excludes_non_matching
+
+# 5. Critique (appels 4 à 6, un par test) -> Rubric, ici pour standard_filtering
+{"affirme_un_comportement": true, "oracle_issu_de_la_spec": true, "deterministe": true,
+ "un_seul_comportement": true, "nom_descriptif": true, "pas_de_doublon": true,
+ "commentaire": "Le test est conforme à la spécification et valide un comportement standard."}
+-> score 6/6 calculé par le code (les deux autres tests : 6/6 aussi)
+
+# 6. Filtre (code, règle 5) : du plus grand apport au plus petit
+standard_filtering           accepté   (6/6, +2 mutants : m01, m02)
+excludes_non_matching        refusé    "aucune nouvelle branche ni nouveau mutant tué"
+empty_list_returns_list      refusé    "aucune nouvelle branche ni nouveau mutant tué"
+
+# 7. Fin de tour : branches 100 % (aucune branche), mutants 2/2 = 100 % -> arrêt « objectifs »
+Mesure finale (suite acceptée réexécutée et mutée en entier) : 1 test, lignes 100 %,
+mutation 100 %, bug réel de HumanEvalPack détecté.
+\end{lstlisting}
+
+\noindent\textit{Commentaire.} Le superviseur suit l'ordre complet au premier tour ; l'Analyste vise
+explicitement les deux mutants ; les trois tests passent et obtiennent 6/6, mais le filtre n'en garde
+qu'un : le premier tue déjà les deux mutants, les deux autres n'apportent rien de mesurable. L'unité
+s'arrête sur ses objectifs après 6 appels sur les 12 du budget.

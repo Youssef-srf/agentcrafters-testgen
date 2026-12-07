@@ -36,9 +36,14 @@ SERIE = "#257de0"
 REFERENCE = "#666666"
 TEXTE, TEXTE_2, GRILLE = "#191919", "#666666", "#e5e5e5"
 LIBELLES = {"A": "A", "B": "B", "C": "C", "D": "D", "E": "E", "E-chaine": "E\n(chaîne)"}
+NOM_AFFICHE = {"E-chaine": "E-chaîne"}
+# Étiquettes de cout_gain.pdf : décalage (points) et alignement par configuration, pour qu'elles ne se
+# chevauchent pas (A, B à gauche ; C à droite ; D au-dessus ; E au-dessous ; E-chaîne à gauche).
+POSITIONS = {"A": (-7, -3, "right"), "B": (-7, -3, "right"), "C": (7, -3, "left"), "D": (0, 7, "center"),
+             "E": (0, -14, "center"), "E-chaine": (-7, -3, "right")}
 
 plt.rcParams.update({
-    "font.family": "DejaVu Sans", "font.size": 9, "axes.edgecolor": GRILLE, "axes.labelcolor": TEXTE_2,
+    "font.family": "DejaVu Sans", "font.size": 10, "axes.edgecolor": GRILLE, "axes.labelcolor": TEXTE_2,
     "xtick.color": TEXTE_2, "ytick.color": TEXTE_2, "axes.titlesize": 10, "axes.titlecolor": TEXTE,
     "pdf.fonttype": 42,   # polices TrueType incorporées (texte sélectionnable dans le PDF)
 })
@@ -58,9 +63,9 @@ def _axes_sobres(ax) -> None:
 # --- Figures --------------------------------------------------------------------------------------
 def figure_ablation(syn: pd.DataFrame, configs: list[str], chemin) -> None:
     metriques = ["couverture_branches", "score_mutation", "bug_detecte", "taux_valides"]
-    fig, axes = plt.subplots(1, len(metriques), figsize=(10, 2.8), sharey=False)
+    fig, axes = plt.subplots(2, 2, figsize=(7, 5), sharey=False)
     s = syn.set_index("configuration")
-    for ax, m in zip(axes, metriques):
+    for ax, m in zip(axes.flatten(), metriques):
         x = list(range(len(configs)))
         moy = [s.loc[c, m] * 100 for c in configs]
         bas = [(s.loc[c, m] - s.loc[c, f"{m}_bas"]) * 100 for c in configs]
@@ -76,8 +81,7 @@ def figure_ablation(syn: pd.DataFrame, configs: list[str], chemin) -> None:
         bas_min = min(v - b for v, b in zip(moy, bas) if pd.notna(v - b))
         ax.set_ylim(max(0, min(bas_min, s.loc[ORIGINE, m] * 100 if ORIGINE in s.index else 100) - 5), 101)
         _axes_sobres(ax)
-    fig.suptitle("Ablation : moyenne sur les tâches et IC 95 % (bootstrap) ; pointillé : tests d'origine",
-                 x=0.01, ha="left", fontsize=9, color=TEXTE_2)
+    # Pas de titre interne : la légende de la figure est dans le rapport (moyenne, IC 95 %, pointillé = origine).
     fig.tight_layout()
     fig.savefig(chemin)
     plt.close(fig)
@@ -85,7 +89,7 @@ def figure_ablation(syn: pd.DataFrame, configs: list[str], chemin) -> None:
 
 def figure_cout_gain(syn: pd.DataFrame, configs: list[str], chemin) -> None:
     s = syn.set_index("configuration")
-    fig, axes = plt.subplots(1, 2, figsize=(7.5, 3))
+    fig, axes = plt.subplots(1, 2, figsize=(7.5, 3.4))
     for ax, m in zip(axes, ["score_mutation", "bug_detecte"]):
         x = [s.loc[c, "appels_llm"] for c in configs]
         y = [s.loc[c, m] * 100 for c in configs]
@@ -94,15 +98,21 @@ def figure_cout_gain(syn: pd.DataFrame, configs: list[str], chemin) -> None:
         for c, xi, yi in zip(configs, x, y):
             groupes.setdefault((round(xi, 3), round(yi, 3)), []).append(c)
         for (xi, yi), noms in groupes.items():
-            ax.annotate(" = ".join(noms), (xi, yi), xytext=(5, 4), textcoords="offset points", fontsize=8, color=TEXTE)
+            dx, dy, ha = POSITIONS.get(noms[0], (6, 4, "left"))
+            ax.annotate(" = ".join(NOM_AFFICHE.get(n, n) for n in noms), (xi, yi), xytext=(dx, dy),
+                        textcoords="offset points", fontsize=9, color=TEXTE, ha=ha)
+        xmax = max(x) * 1.15 + 0.5
         if ORIGINE in s.index:
             ref = s.loc[ORIGINE, m] * 100
             ax.axhline(ref, color=REFERENCE, linestyle=(0, (4, 3)), linewidth=1, zorder=2)
-            ax.annotate("tests d'origine", (0, ref), xytext=(3, 3), textcoords="offset points", fontsize=7.5,
-                        color=TEXTE_2)
+            # au milieu de l'axe, là où il n'y a aucun point (A, B, C à gauche ; D, E à droite)
+            ax.annotate("tests d'origine", (xmax / 2, ref), xytext=(0, 3), textcoords="offset points",
+                        fontsize=8.5, color=TEXTE_2, ha="center")
         ax.set_xlabel("appels LLM par unité (moyenne)")
         ax.set_title(NOMS[m] + " (%)", loc="left")
-        ax.set_xlim(0, max(x) * 1.15 + 0.5)
+        ax.set_xlim(-1.4, xmax)   # marge à gauche pour les étiquettes de A et B
+        ax.set_xticks([t for t in ax.get_xticks() if 0 <= t <= xmax])
+        ax.margins(y=0.15)
         _axes_sobres(ax)
         ax.xaxis.set_major_formatter(FuncFormatter(_virgule_axe))
     fig.tight_layout()

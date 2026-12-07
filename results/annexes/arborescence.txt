@@ -1,0 +1,49 @@
+agentcrafters-testgen/
+├── CLAUDE.md                  consignes du projet (règles, étapes, commandes)
+├── README.md                  présentation, installation, lancement
+├── pyproject.toml, uv.lock    dépendances (Python 3.11, uv)
+├── docker/
+│   ├── sandbox.Dockerfile     image du bac à sable (pytest, coverage, FastAPI)
+│   └── runner/run.py          exécuté DANS le conteneur : tests x3, couverture, mutants
+├── src/testgen/
+│   ├── config.py              profils de modèles, seuils, limites du bac à sable
+│   ├── schemas.py             modèles pydantic (GeneratedTest, Plan, TestIntent, Rubric, Repair…)
+│   ├── llm.py, debit.py       appels Gemini (JSON validé, 2 relances, cache, backoff) et limiteur de débit
+│   ├── tracing.py             une ligne JSONL par appel LLM ou outil
+│   ├── tasks.py               chargement des tâches (sans la solution buggée)
+│   ├── sandbox.py             lancement du conteneur Docker isolé
+│   ├── execution.py           exécution d'une suite (3/3, couverture, mutation)
+│   ├── mutation.py            6 opérateurs ast et score de mutation
+│   ├── configurations.py      configurations A, B, C
+│   ├── agents/                superviseur, analyste, generateur, executeur, critique
+│   ├── filtre.py              règle d'acceptation (code, pas LLM)
+│   ├── graph.py, state.py     graphe LangGraph : superviseur (étoile) et chaîne linéaire (D, E)
+│   ├── mcp_server/server.py   serveur MCP testlab (tools, resources, prompts)
+│   ├── mcp_client.py          client MCP (stdio, tools/call)
+│   ├── prompts/               gabarits .md (HumanEval et mode intégration)
+│   └── cli.py                 commandes testgen
+├── targets/library_api/
+│   ├── library_api.py         service FastAPI de la cible d'intégration
+│   ├── SPEC.md                spécification donnée aux agents
+│   ├── bugs/bug_01..05.patch  5 bugs injectés (évaluation seulement)
+│   └── tests_reference.py     suite de référence (évaluation seulement)
+├── eval/
+│   ├── split.py, split.json   découpage dev/test/test30 (graine 42)
+│   ├── verite_terrain.py      solution buggée et tests d'origine (évaluation seulement)
+│   ├── cible.py               bugs de la cible (évaluation seulement)
+│   ├── run_campaign.py        campagnes (passes, reprise, non abouties)
+│   ├── journal.py             journal JSONL des campagnes
+│   ├── metrics.py             synthèse, IC bootstrap, Wilcoxon apparié + Holm
+│   ├── figures.py             figures PDF et tableaux LaTeX
+│   ├── incidents.py, estimation.py, relire_traces.py
+│   ├── verifier_taches.py, verifier_cible.py, mutation_origine.py
+│   └── analyses/              analyses ponctuelles de la synthèse finale
+├── scripts/                   campagne_finale.ps1, campagne_cible.ps1 (processus indépendants)
+├── tests/                     tests du système (pytest)
+├── results/
+│   ├── campagnes/             journaux JSONL des campagnes
+│   ├── figures/, tables/      figures PDF, tableaux LaTeX
+│   ├── annexes/               prompts, trace commentée, arborescence
+│   ├── *.csv                  résultats par unité, synthèses, Wilcoxon
+│   └── synthese_finale.md     synthèse des campagnes finales
+└── traces/                    traces JSONL des appels (hors dépôt, .gitignore)
