@@ -71,6 +71,24 @@ def test_categorie_des_echecs():
     assert categorie_echec("TypeError: unsupported operand") == "autre"
 
 
+def test_valides_meme_definition_pour_toutes_les_configurations():
+    from eval.metrics import valides_3_sur_3
+    historique = [{"evenement": "generateur", "tests": 5}, {"evenement": "executeur", "tests": 5, "valides": 4},
+                  {"evenement": "filtre", "decisions": []}, {"evenement": "executeur", "tests": 3, "valides": 3}]
+    assert valides_3_sur_3(historique) == pytest.approx(7 / 8)   # tests exécutés (réparés compris) qui passent 3/3
+    assert pd.isna(valides_3_sur_3([{"tour": 1}]))   # A, B, C : pas d'exécuteur -> définition du journal
+
+
+def test_bugs_par_config_compte_les_passes():
+    from eval.metrics import bugs_par_config
+    df = pd.DataFrame({"configuration": ["D", "D", "E"],
+                       "bugs_detectes": [{"bug_01": True, "bug_02": False}, {"bug_01": True, "bug_02": True},
+                                         {"bug_01": False, "bug_02": True}]})
+    b = bugs_par_config(df).set_index("configuration")
+    assert b.loc["D", "passes"] == 2 and b.loc["D", "bug_01"] == 1.0 and b.loc["D", "bug_02"] == 0.5
+    assert b.loc["E", "bug_01"] == 0.0
+
+
 def test_divergences_seulement_ou_le_superviseur_change_de_chemin():
     from eval.metrics import chemin, divergences
     tour = [{"evenement": e} for e in ("analyste", "generateur", "executeur", "critique", "filtre", "fin_de_tour")]

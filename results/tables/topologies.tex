@@ -1,0 +1,18 @@
+% Généré par eval/figures.py : ne pas modifier à la main.
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Configuration E : superviseur contre chaîne linéaire, même budget (12 appels).}
+  \label{tab:topologies}
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    Topologie & Tâches & Branches & Mutation & Bug dét. & Appels & Jetons entrée \\
+    \midrule
+    Superviseur (étoile) & 27 & 97,9 & 94,1 & 88,9 & 9,4 & 8142 \\
+    Chaîne linéaire & 27 & 98,2 & 94,7 & 88,9 & 8,3 & 8100 \\
+    $p$ (Wilcoxon, Holm) &  & 1,000 & 0,870 & 1,000 & $<$0,001 & 0,477 \\
+    Chemins différents : 20/81 unités &  & 0,0 & 0,6 & 0,0 & -1,1 &  \\
+    \bottomrule
+  \end{tabular}
+  \par\smallskip\footnotesize Les deux topologies partagent le cache des réponses (tirages communs) : leurs résultats ne diffèrent que lorsque le superviseur choisit un autre chemin que la chaîne. Dernière ligne : écart moyen (chaîne $-$ superviseur, en points) sur ces seules unités (8 tâches sur 27).
+\end{table}

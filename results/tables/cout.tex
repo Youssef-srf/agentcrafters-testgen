@@ -1,0 +1,20 @@
+% Généré par eval/figures.py : ne pas modifier à la main.
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Coût moyen par unité (tâche $\times$ répétition).}
+  \label{tab:cout}
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    Config. & Appels & Jetons entrée & Jetons sortie & Erreurs API & Perdu (min) & Rejet critique (\%) \\
+    \midrule
+    A & 1,3 & 1253 & 942 & 3,8 & 2,7 & -- \\
+    B & 1,3 & 1253 & 942 & 0,3 & 0,2 & -- \\
+    C & 1,8 & 1987 & 1122 & 2,1 & 1,5 & -- \\
+    D & 9,0 & 7378 & 1699 & 23,1 & 14,8 & 0,3 \\
+    E & 9,4 & 8142 & 1867 & 23,3 & 15,2 & 0,6 \\
+    E-chaine & 8,3 & 8100 & 1892 & 3,7 & 2,5 & 1,0 \\
+    \bottomrule
+  \end{tabular}
+  \par\smallskip\footnotesize Erreurs API : réponses 429/5xx de Google AI Studio (offre gratuite), suivies d'une attente exponentielle ; perdu : temps d'attente de ces réessais. Rejet critique : part des tests jugés par le critique dont la grille est inférieure à 5/6 (D et E seulement).
+\end{table}

@@ -183,7 +183,8 @@ uv run python -m eval.estimation                # durée d'une passe (débit mes
 Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','scripts\campagne_finale.ps1' -WindowStyle Minimized   # étape 9, processus indépendant
 Get-Content results\campagnes\test_final_gemma.log -Wait -Tail 20   # suivi de la campagne finale
 Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','scripts\campagne_cible.ps1' -WindowStyle Minimized   # cible FastAPI, APRÈS test30
-uv run python -m eval.metrics --campagne cible_final_gemma --partie cible   # 1 tâche : résultats descriptifs (5 bugs)
+uv run python -m eval.metrics --campagne cible_final_gemma --partie cible --descriptif   # 1 tâche : moyenne des passes terminées, 5 bugs, sans test
+uv run python -m eval.figures --campagne cible_final_gemma --partie cible --descriptif   # results/tables/cible.tex
 uv run python -m eval.journal --campagne dev_ABC_gemma --tache HumanEval_28 --configs A,B,C --raison "504 persistants"  # marquer non aboutie
 uv run python -m eval.metrics --campagne test_final_gemma --partie test30   # synthèse, IC 95 %, Wilcoxon apparié + Holm
 uv run python -m eval.figures --campagne test_final_gemma --partie test30   # results/figures/*.pdf, results/tables/*.tex

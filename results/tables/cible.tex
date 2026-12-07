@@ -1,0 +1,21 @@
+% Généré par eval/figures.py : ne pas modifier à la main.
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Cible d'intégration \texttt{library\_api} : moyenne des passes terminées (en \%).}
+  \label{tab:cible}
+  \begin{tabular}{lrrrrrrccccc}
+    \toprule
+    Config. & Passes & Valides & Lignes & Branches & Mutation & Bugs dét. & bug\_01 & bug\_02 & bug\_03 & bug\_04 & bug\_05 \\
+    \midrule
+    A & 3 & 76,2 & 93,2 & 78,3 & 71,1 & 33,3 & 1/3 & 1/3 & 1/3 & 1/3 & 1/3 \\
+    B & 3 & 76,2 & 93,2 & 78,3 & 71,1 & 80,0 & 3/3 & 2/3 & 3/3 & 3/3 & 1/3 \\
+    C & 3 & 87,5 & 100,0 & 100,0 & 87,4 & 100,0 & 3/3 & 3/3 & 3/3 & 3/3 & 3/3 \\
+    D & 2 & 91,7 & 82,4 & 57,5 & 56,3 & 40,0 & 2/2 & 1/2 & 0/2 & 0/2 & 1/2 \\
+    E & 3 & 100,0 & 88,6 & 63,3 & 63,9 & 40,0 & 3/3 & 3/3 & 0/3 & 0/3 & 0/3 \\
+    E-chaine & 3 & 100,0 & 90,7 & 73,3 & 68,4 & 53,3 & 3/3 & 3/3 & 0/3 & 0/3 & 2/3 \\
+    tests de référence & -- & 100,0 & 100,0 & 100,0 & 85,9 & 100,0 & oui & oui & oui & oui & oui \\
+    \bottomrule
+  \end{tabular}
+  \par\smallskip\footnotesize Une seule tâche : résultats descriptifs, sans test statistique. Une passe non aboutie (erreurs 503) est retirée sans exclure la configuration. Valides : tests exécutés qui passent 3 fois sur 3 sur le code correct. Bugs dét. : part des 5 bugs injectés que la suite verte fait échouer ; colonnes bug\_0$n$ : nombre de passes où ce bug est détecté.
+\end{table}

@@ -1,0 +1,5 @@
+metrique,moyenne_a,moyenne_b,difference,gagne,perd,p
+couverture_branches,0.9625,0.9625,0.0,0,0,1.0
+score_mutation,0.8460449999999999,0.8516,0.005554999999999999,1,0,0.31731050786291415
+bug_detecte,0.85,0.85,0.0,0,0,1.0
+appels_llm,12.0,10.85,-1.15,0,13,0.0007858594642590617

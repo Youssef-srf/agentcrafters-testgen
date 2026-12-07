@@ -1,0 +1,20 @@
+% Généré par eval/figures.py : ne pas modifier à la main.
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Ablation : chaque configuration ajoute une brique à la précédente (moyennes en \%).}
+  \label{tab:ablation}
+  \begin{tabular}{lrrrrrrrrr}
+    \toprule
+    Config. & Tâches & Valides & Acceptés & Lignes & Branches & Mutation & $p$ & Bug dét. & $p$ \\
+    \midrule
+    A & 27 & 95,9 & -- & 99,6 & 98,5 & 95,8 & -- & 75,3 & -- \\
+    B & 27 & 95,9 & -- & 99,6 & 98,5 & 95,8 & 1,000 & 98,8 & 0,069 \\
+    C & 27 & 96,2 & -- & 100,0 & 100,0 & 97,4 & 0,388 & 100,0 & 1,000 \\
+    D & 27 & 98,7 & 39,2 & 98,9 & 97,6 & 94,4 & 0,180 & 95,1 & 1,000 \\
+    E & 27 & 98,8 & 36,6 & 99,0 & 97,9 & 94,1 & 1,000 & 88,9 & 1,000 \\
+    tests d'origine & 27 & 100,0 & -- & 99,2 & 97,7 & 94,1 & -- & 100,0 & -- \\
+    \bottomrule
+  \end{tabular}
+  \par\smallskip\footnotesize $p$ : Wilcoxon signé apparié contre la configuration précédente, sur les tâches communes, corrigé par Holm. Valides : tests exécutés qui passent 3 fois sur 3 sur le code correct (même définition pour toutes les configurations). Acceptés : tests générés retenus par le filtre (D et E). A : un appel ; B : + exécution ; C : + réflexion ; D : + agents et critique ; E : + mutants survivants.
+\end{table}

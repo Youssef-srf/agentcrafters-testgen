@@ -8,8 +8,11 @@ Sorties :
 - results/figures/cout_gain.pdf  : appels LLM par unité (coût) contre score de mutation et bug détecté (gain) ;
 - results/tables/ablation.tex    : A -> E, qualité et p de Wilcoxon (Holm) contre la configuration précédente ;
 - results/tables/topologies.tex  : E superviseur contre E en chaîne linéaire (même budget) ;
-- results/tables/cout.tex        : appels, jetons, durée, incidents de l'API et rejet du critique.
-Les tableaux demandent \\usepackage{booktabs} dans le préambule.
+- results/tables/cout.tex        : appels, jetons, incidents de l'API et rejet du critique (pas de durée :
+                                   elle dépend du cache partagé et des 503, non comparable) ;
+- results/tables/cible.tex       : avec --descriptif (cible FastAPI, une tâche) : moyenne des passes terminées,
+                                   bugs injectés détectés, sans test statistique (seul fichier écrit).
+Nombres à virgule décimale partout. Les tableaux demandent \\usepackage{booktabs} dans le préambule.
 """
 
 import matplotlib
@@ -109,7 +112,7 @@ def figure_cout_gain(syn: pd.DataFrame, configs: list[str], chemin) -> None:
 
 # --- Tableaux LaTeX ----------------------------------------------------------------------------------
 def _pct(x) -> str:
-    return "--" if pd.isna(x) else f"{x * 100:.1f}"
+    return "--" if pd.isna(x) else f"{x * 100:.1f}".replace(".", ",")
 
 
 def _p(x) -> str:
@@ -150,19 +153,20 @@ def table_ablation(syn: pd.DataFrame, wil: pd.DataFrame, configs: list[str]) -> 
         a = precedente.get(c)
         lignes.append([
             "tests d'origine" if c == ORIGINE else c, str(int(l.taches)), _pct(l.taux_valides),
-            _pct(l.couverture_lignes), _pct(l.couverture_branches), _pct(l.score_mutation),
+            _pct(getattr(l, "taux_acceptes", float("nan"))), _pct(l.couverture_lignes), _pct(l.couverture_branches), _pct(l.score_mutation),
             _p(p_contre(wil, a, c, "score_mutation")) if a else "--", _pct(l.bug_detecte),
             _p(p_contre(wil, a, c, "bug_detecte")) if a else "--",
         ])
     return _tableau(
-        "lrrrrrrrr",
-        ["Config.", "Tâches", "Valides", "Lignes", "Branches", "Mutation", "$p$", "Bug dét.", "$p$"],
+        "lrrrrrrrrr",
+        ["Config.", "Tâches", "Valides", "Acceptés", "Lignes", "Branches", "Mutation", "$p$", "Bug dét.", "$p$"],
         [[_virgule(x) for x in l] for l in lignes],
         "Ablation : chaque configuration ajoute une brique à la précédente (moyennes en \\%).",
         "tab:ablation",
         "$p$ : Wilcoxon signé apparié contre la configuration précédente, sur les tâches communes, "
-        "corrigé par Holm. A : un appel ; B : + exécution ; C : + réflexion ; D : + agents et critique ; "
-        "E : + mutants survivants.",
+        "corrigé par Holm. Valides : tests exécutés qui passent 3 fois sur 3 sur le code correct (même définition "
+        "pour toutes les configurations). Acceptés : tests générés retenus par le filtre (D et E). "
+        "A : un appel ; B : + exécution ; C : + réflexion ; D : + agents et critique ; E : + mutants survivants.",
     )
 
 
@@ -210,10 +214,10 @@ def table_cout(syn: pd.DataFrame, incidents: pd.DataFrame, configs: list[str]) -
             perdu = f"{g.temps_perdu_s.sum() / len(g) / 60:.1f}"
         rejet = getattr(l, "rejet_critique", float("nan"))
         lignes.append([c, _virgule(f"{l.appels_llm:.1f}"), f"{l.jetons_entree:.0f}", f"{l.jetons_sortie:.0f}",
-                       f"{l.duree_s:.0f}", _virgule(erreurs), _virgule(perdu), _pct(rejet)])
+                       _virgule(erreurs), _virgule(perdu), _pct(rejet)])
     return _tableau(
-        "lrrrrrrr",
-        ["Config.", "Appels", "Jetons entrée", "Jetons sortie", "Durée (s)", "Erreurs API", "Perdu (min)",
+        "lrrrrrr",
+        ["Config.", "Appels", "Jetons entrée", "Jetons sortie", "Erreurs API", "Perdu (min)",
          "Rejet critique (\\%)"],
         lignes,
         "Coût moyen par unité (tâche $\\times$ répétition).", "tab:cout",
@@ -223,11 +227,43 @@ def table_cout(syn: pd.DataFrame, incidents: pd.DataFrame, configs: list[str]) -
     )
 
 
-def main(campagne: str = "dev_ABC_gemma", partie: str = "dev") -> None:
-    r = tout_calculer(campagne, partie)
+def table_cible(syn: pd.DataFrame, bugs: pd.DataFrame, configs: list[str]) -> str:
+    s, b = syn.set_index("configuration"), bugs.set_index("configuration")
+    noms_bugs = [c for c in bugs.columns if c.startswith("bug_")]
+    lignes = []
+    for c in configs + ([ORIGINE] if ORIGINE in s.index else []):
+        l = s.loc[c]
+        if c == ORIGINE:
+            passes, detail = "--", ["oui" if l.bug_detecte == 1 else "?"] * len(noms_bugs)
+        else:
+            n = int(b.loc[c, "passes"])
+            passes, detail = str(n), [f"{round(b.loc[c, x] * n)}/{n}" for x in noms_bugs]
+        lignes.append(["tests de référence" if c == ORIGINE else c, passes, _pct(l.taux_valides),
+                       _pct(l.couverture_lignes), _pct(l.couverture_branches), _pct(l.score_mutation),
+                       _pct(l.bug_detecte), *detail])
+    return _tableau(
+        "lr" + "r" * 5 + "c" * len(noms_bugs),
+        ["Config.", "Passes", "Valides", "Lignes", "Branches", "Mutation", "Bugs dét.",
+         *[x.replace("_", r"\_") for x in noms_bugs]],
+        lignes,
+        r"Cible d'intégration \texttt{library\_api} : moyenne des passes terminées (en \%).", "tab:cible",
+        "Une seule tâche : résultats descriptifs, sans test statistique. Une passe non aboutie (erreurs 503) "
+        "est retirée sans exclure la configuration. Valides : tests exécutés qui passent 3 fois sur 3 sur le "
+        "code correct. Bugs dét. : part des 5 bugs injectés que la suite verte fait échouer ; colonnes "
+        r"bug\_0$n$ : nombre de passes où ce bug est détecté.",
+    )
+
+
+def main(campagne: str = "dev_ABC_gemma", partie: str = "dev",
+         descriptif: bool = typer.Option(False, help="cible : écrit seulement results/tables/cible.tex")) -> None:
+    r = tout_calculer(campagne, partie, descriptif)
     syn, wil, configs = r["synthese"], r["wilcoxon"], r["configs"]
     FIGURES.mkdir(parents=True, exist_ok=True)
     TABLES.mkdir(parents=True, exist_ok=True)
+    if descriptif:
+        (TABLES / "cible.tex").write_text(table_cible(syn, r["bugs"], configs), encoding="utf-8")
+        console.print(f"Campagne {campagne} (mode descriptif) : écrit results/tables/cible.tex")
+        return
     figure_ablation(syn, configs, FIGURES / "ablation.pdf")
     figure_cout_gain(syn, configs, FIGURES / "cout_gain.pdf")
     (TABLES / "ablation.tex").write_text(table_ablation(syn, wil, configs), encoding="utf-8")

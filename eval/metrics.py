@@ -12,7 +12,16 @@ métrique. Intervalles : bootstrap à 95 % sur les tâches (graine 42).
 Référence : les tests d'origine de HumanEvalPack (results/verification_<partie>.csv et
 results/mutation_origine_<partie>.csv), comparés eux aussi tâche par tâche.
 
-Sorties : results/<campagne>_synthese.csv, results/<campagne>_wilcoxon.csv.
+« Tests valides » a la même définition pour toutes les configurations : part des tests exécutés qui
+passent 3 fois sur 3 sur le code correct. Pour D et E, la part des tests générés que le filtre accepte
+(suite finale) est une colonne à part, « acceptés par le filtre » (`taux_acceptes`).
+
+Mode descriptif (`--descriptif`, prévu pour la cible : une seule tâche) : moyenne sur les passes
+terminées de chaque configuration (une unité non aboutie n'exclut pas la tâche), détail par bug injecté,
+aucun test statistique.
+
+Sorties : results/<campagne>_synthese.csv, results/<campagne>_wilcoxon.csv (et <campagne>_bugs.csv
+en mode descriptif).
 """
 
 import numpy as np
@@ -31,9 +40,9 @@ console = Console()
 
 ORDRE = ["A", "B", "C", "D", "E", "E-chaine"]
 ORIGINE = "origine"
-QUALITE = ["taux_valides", "suite_verte", "couverture_lignes", "couverture_branches", "score_mutation", "bug_detecte"]
+QUALITE = ["taux_valides", "taux_acceptes", "suite_verte", "couverture_lignes", "couverture_branches", "score_mutation", "bug_detecte"]
 COUT = ["appels_llm", "jetons_entree", "jetons_sortie", "duree_s"]
-NOMS = {"taux_valides": "tests valides", "suite_verte": "suite verte", "couverture_lignes": "lignes",
+NOMS = {"taux_valides": "tests valides", "taux_acceptes": "acceptés par le filtre", "suite_verte": "suite verte", "couverture_lignes": "lignes",
         "couverture_branches": "branches", "score_mutation": "mutation", "bug_detecte": "bug détecté",
         "rejet_critique": "rejet critique", "appels_llm": "appels LLM", "jetons_entree": "jetons entrée",
         "jetons_sortie": "jetons sortie", "duree_s": "durée (s)"}
@@ -52,6 +61,14 @@ def rejet_critique(historique: list[dict]) -> tuple[int, int]:
                 juges += 1
                 rejetes += d["motif"].startswith("grille")
     return juges, rejetes
+
+
+def valides_3_sur_3(historique: list[dict]) -> float:
+    """D et E : part des tests exécutés (générés ou réparés) qui passent 3/3 sur le code correct,
+    d'après les événements `executeur` de l'historique ; NaN pour A, B, C (pas d'exécuteur)."""
+    executes = [e for e in historique or [] if e.get("evenement") == "executeur"]
+    total = sum(e.get("tests", 0) for e in executes)
+    return sum(e.get("valides", 0) for e in executes) / total if total else float("nan")
 
 
 def taches_prevues(partie: str) -> list[str]:
@@ -82,8 +99,9 @@ def perimetre(journal: JournalCampagne, partie: str) -> dict:
             "exclues": exclues, "manquantes_passe_suivante": manquantes}
 
 
-def charger(campagne: str, partie: str | None = None) -> pd.DataFrame:
-    """Une ligne par unité terminée ; avec `partie`, restreinte au périmètre (df.attrs["perimetre"])."""
+def charger(campagne: str, partie: str | None = None, descriptif: bool = False) -> pd.DataFrame:
+    """Une ligne par unité terminée ; avec `partie`, restreinte au périmètre (df.attrs["perimetre"]).
+    En mode descriptif, toutes les unités terminées des passes complètes sont gardées (aucune exclusion)."""
     journal = JournalCampagne(config.DOSSIER_RESULTATS / "campagnes" / f"{campagne}.jsonl")
     df = pd.DataFrame(journal.resultats())
     if df.empty:
@@ -93,13 +111,23 @@ def charger(campagne: str, partie: str | None = None) -> pd.DataFrame:
         if per["passes"] == 0:
             raise SystemExit(f"{campagne} : aucune passe complète ; unités manquantes de la passe 1 : "
                              f"{per['manquantes_passe_suivante'][:20]}")
-        df = df[(df.repetition < per["passes"]) & df.task_id.isin(per["retenues"])].copy()
+        garder = df.repetition < per["passes"]
+        if not descriptif:
+            garder &= df.task_id.isin(per["retenues"])
+        df = df[garder].copy()
         df.attrs["perimetre"] = per
+    if df.empty:
+        return df
     critique = df.historique.apply(rejet_critique)
     df["juges_critique"] = critique.str[0]
     df["rejetes_critique"] = critique.str[1]
     df["suite_verte"] = df.suite_verte.astype(float)
     df["bug_detecte"] = df.bug_detecte.astype(float)
+    # Même définition de « valide » pour toutes les configurations (3/3 sur le code correct) :
+    # pour D et E, `valides` du journal est la suite ACCEPTÉE par le filtre -> colonne séparée.
+    graphe = df.historique.apply(lambda h: any(e.get("evenement") == "executeur" for e in h or []))
+    df["taux_acceptes"] = df.taux_valides.where(graphe)
+    df.loc[graphe, "taux_valides"] = df.loc[graphe, "historique"].apply(valides_3_sur_3)
     if partie is not None:
         df.attrs["perimetre"] = per
     return df
@@ -233,54 +261,100 @@ def tests_wilcoxon(pt: pd.DataFrame, paires: list[tuple[str, str]], metriques: l
     return df
 
 
-def tout_calculer(campagne: str, partie: str) -> dict:
-    df = charger(campagne, partie)
+def bugs_par_config(df: pd.DataFrame) -> pd.DataFrame:
+    """Cible : pour chaque configuration et chaque bug injecté, part des passes où la suite verte le détecte."""
+    lignes = []
+    for c in [c for c in ORDRE if c in set(df.configuration)]:
+        d = df[df.configuration == c]
+        bugs = sorted({b for x in d.bugs_detectes if isinstance(x, dict) for b in x})
+        ligne = {"configuration": c, "passes": len(d)}
+        for b in bugs:
+            ligne[b] = sum(bool(x.get(b)) for x in d.bugs_detectes if isinstance(x, dict)) / len(d)
+        lignes.append(ligne)
+    return pd.DataFrame(lignes)
+
+
+def tout_calculer(campagne: str, partie: str, descriptif: bool = False) -> dict:
+    journal_existe = (config.DOSSIER_RESULTATS / "campagnes" / f"{campagne}.jsonl").exists()
+    df = charger(campagne, partie, descriptif)
     if df.empty:
+        if journal_existe:
+            raise SystemExit(f"{campagne} : aucune tâche terminée par toutes les configurations (voir les non "
+                             "abouties) ; pour une seule tâche (cible), utiliser --descriptif")
         raise SystemExit(f"campagne {campagne} vide ou introuvable")
     per = df.attrs["perimetre"]
     pt = par_tache(df)
     configs = [c for c in ORDRE if c in set(pt.configuration)]
+    taches = sorted(set(pt.task_id))
     origine = origine_par_tache(partie)
     if origine is not None:
-        origine = origine[origine.task_id.isin(per["retenues"])]   # mêmes tâches que les configurations
+        origine = origine[origine.task_id.isin(taches)]   # mêmes tâches que les configurations
     pt_ref = pd.concat([pt, origine]) if origine is not None else pt
     syn = synthese(pt_ref, configs + ([ORIGINE] if origine is not None else []))
+    if descriptif:   # une seule tâche : pas de test statistique
+        return {"unites": df, "par_tache": pt, "synthese": syn, "wilcoxon": pd.DataFrame(), "configs": configs,
+                "incidents": _incidents(campagne), "perimetre": per, "divergences": {},
+                "bugs": bugs_par_config(df), "passes_par_config": df.groupby("configuration").size().to_dict()}
     paires = ABLATION + TOPOLOGIE + [(ORIGINE, c) for c in configs if origine is not None]
     wil = tests_wilcoxon(pt_ref, paires, ["couverture_branches", "score_mutation", "bug_detecte", "taux_valides"])
     cout = tests_wilcoxon(pt, ABLATION + TOPOLOGIE, ["appels_llm", "jetons_entree"])
-    try:
-        incidents = incidents_campagne(campagne)
-    except Exception:   # traces absentes : les incidents ne sont qu'un complément
-        incidents = pd.DataFrame()
     return {"unites": df, "par_tache": pt, "synthese": syn, "wilcoxon": pd.concat([wil, cout]),
-            "configs": configs, "incidents": incidents, "perimetre": per, "divergences": divergences(df)}
+            "configs": configs, "incidents": _incidents(campagne), "perimetre": per, "divergences": divergences(df)}
+
+
+def _incidents(campagne: str) -> pd.DataFrame:
+    try:
+        return incidents_campagne(campagne)
+    except Exception:   # traces absentes : les incidents ne sont qu'un complément
+        return pd.DataFrame()
 
 
 # --- Affichage ---------------------------------------------------------------------------------
-def main(campagne: str = "dev_ABC_gemma", partie: str = "dev") -> None:
-    r = tout_calculer(campagne, partie)
+def main(campagne: str = "dev_ABC_gemma", partie: str = "dev",
+         descriptif: bool = typer.Option(False, help="cible : moyenne des passes terminées, sans test statistique")) -> None:
+    r = tout_calculer(campagne, partie, descriptif)
     syn, wil, per = r["synthese"], r["wilcoxon"], r["perimetre"]
-    console.print(f"Périmètre : {per['passes']} passe(s) complète(s), {len(per['retenues'])} tâche(s) retenue(s) "
-                  f"sur {len(per['retenues']) + len(per['exclues'])}, configurations {', '.join(per['configs'])}")
-    for t, raison in per["exclues"].items():
-        console.print(f"  [yellow]exclue[/yellow] {t} : {raison}")
+    if descriptif:
+        console.print(f"Mode descriptif : {per['passes']} passe(s) complète(s) ; passes terminées par configuration : "
+                      + ", ".join(f"{c} {n}" for c, n in r["passes_par_config"].items()))
+        for t, raison in per["exclues"].items():
+            console.print(f"  [yellow]non aboutie (gardée, sans cette passe)[/yellow] {t} : {raison}")
+    else:
+        console.print(f"Périmètre : {per['passes']} passe(s) complète(s), {len(per['retenues'])} tâche(s) retenue(s) "
+                      f"sur {len(per['retenues']) + len(per['exclues'])}, configurations {', '.join(per['configs'])}")
+        for t, raison in per["exclues"].items():
+            console.print(f"  [yellow]exclue[/yellow] {t} : {raison}")
     if per["manquantes_passe_suivante"]:
         console.print(f"  passe {per['passes'] + 1} en cours : {len(per['manquantes_passe_suivante'])} unité(s) manquante(s) (non utilisée)")
     syn.to_csv(config.DOSSIER_RESULTATS / f"{campagne}_synthese.csv", index=False)
-    wil.to_csv(config.DOSSIER_RESULTATS / f"{campagne}_wilcoxon.csv", index=False)
+    if not descriptif:
+        wil.to_csv(config.DOSSIER_RESULTATS / f"{campagne}_wilcoxon.csv", index=False)
 
     pct = lambda x: f"{x:.1%}" if pd.notna(x) else "-"  # noqa: E731
-    table = Table(title=f"{campagne} — moyenne sur les tâches retenues (passes moyennées), IC 95 % bootstrap")
-    for e in ["config", "tâches", "valides", "verte", "lignes", "branches", "mutation", "bug détecté",
+    table = Table(title=f"{campagne} — moyenne des passes terminées (descriptif, sans IC)" if descriptif else
+                  f"{campagne} — moyenne sur les tâches retenues (passes moyennées), IC 95 % bootstrap")
+    for e in ["config", "tâches", "valides 3/3", "acceptés", "verte", "lignes", "branches", "mutation", "bug détecté",
               "rejet critique", "appels", "jetons in"]:
         table.add_column(e, justify="right")
     for l in syn.itertuples():
-        table.add_row(l.configuration, str(l.taches), pct(l.taux_valides), pct(l.suite_verte),
+        table.add_row(l.configuration, str(l.taches), pct(l.taux_valides), pct(l.taux_acceptes), pct(l.suite_verte),
                       pct(l.couverture_lignes), pct(l.couverture_branches),
                       f"{pct(l.score_mutation)} [{pct(l.score_mutation_bas)}-{pct(l.score_mutation_haut)}]",
                       pct(l.bug_detecte), pct(getattr(l, "rejet_critique", float("nan"))),
                       f"{getattr(l, 'appels_llm', float('nan')):.1f}", f"{getattr(l, 'jetons_entree', float('nan')):.0f}")
     console.print(table)
+
+    if descriptif:
+        bugs = r["bugs"]
+        bugs.to_csv(config.DOSSIER_RESULTATS / f"{campagne}_bugs.csv", index=False)
+        t = Table(title="Bugs détectés (part des passes où la suite verte fait échouer la version boguée)")
+        for e in bugs.columns:
+            t.add_column(e, justify="right")
+        for l in bugs.itertuples(index=False):
+            t.add_row(*[pct(v) if isinstance(v, float) else str(v) for v in l])
+        console.print(t)
+        console.print(f"écrit : results/{campagne}_synthese.csv, results/{campagne}_bugs.csv (aucun test statistique)")
+        return
 
     if len(per["retenues"]) < 6:
         console.print(f"[yellow]{len(per['retenues'])} tâche(s) : le Wilcoxon apparié ne peut pas conclure (il faut au "
