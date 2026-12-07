@@ -23,8 +23,7 @@ dependencies = [
     "rich>=13",
     "python-dotenv>=1.0",
 ]
-# Remarque : mutmut ne fonctionne pas sous Windows ; il est installé dans l'image
-# du bac à sable (docker/sandbox.Dockerfile) et ne s'exécute que dans le conteneur.
+# mutmut n'est pas utilisé : les scores de mutation viennent du moteur ast (src/testgen/mutation.py).
 
 [project.scripts]
 testgen = "testgen.cli:app"
