@@ -13,6 +13,7 @@ Règle 9 : chaque appel d'outil écrit une ligne de trace.
 
 import asyncio
 import atexit
+import os
 import sys
 import threading
 import time
@@ -36,10 +37,17 @@ class ErreurOutil(Exception):
     """Le serveur a renvoyé une erreur (is_error) pour un appel d'outil."""
 
 
+# Le SDK ne transmet au serveur que quelques variables sûres (PATH...) : aucun secret, en particulier pas
+# GEMINI_API_KEY (le serveur n'appelle jamais le LLM). On y ajoute seulement le mode hors ligne de
+# Hugging Face et la verbosité, pour que le serveur lise HumanEvalPack depuis le cache local (démo).
+VARIABLES_TRANSMISES = ("HF_HUB_OFFLINE", "HF_DATASETS_OFFLINE", "HF_HUB_VERBOSITY", "DATASETS_VERBOSITY",
+                        "PYTHONWARNINGS")
+
+
 def parametres_stdio() -> StdioServerParameters:
+    env = {"PYTHONUTF8": "1", **{k: os.environ[k] for k in VARIABLES_TRANSMISES if k in os.environ}}
     return StdioServerParameters(
-        command=sys.executable, args=["-m", "testgen.mcp_server.server"], cwd=str(config.RACINE),
-        env={"PYTHONUTF8": "1"},
+        command=sys.executable, args=["-m", "testgen.mcp_server.server"], cwd=str(config.RACINE), env=env,
     )
 
 

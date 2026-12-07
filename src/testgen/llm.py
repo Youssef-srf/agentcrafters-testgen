@@ -50,6 +50,16 @@ class BudgetEpuise(Exception):
     """Plus d'appel LLM autorisé pour cette tâche (règle 6)."""
 
 
+class ReponseAbsenteDuCache(Exception):
+    """Mode cache seul (démo) : la réponse n'est pas en cache, et l'API ne doit pas être appelée.
+    Volontairement PAS une ErreurSortieLLM : aucun agent ne l'attrape, l'unité s'arrête."""
+
+
+def cache_seul() -> bool:
+    """TESTGEN_CACHE_SEUL=1 : rejouer uniquement depuis le cache, sans aucun appel réseau (démo)."""
+    return os.environ.get("TESTGEN_CACHE_SEUL", "") not in ("", "0")
+
+
 class ErreurAPI(Exception):
     def __init__(self, code: int, message: str):
         super().__init__(f"{code} : {message}")
@@ -276,6 +286,11 @@ def appeler_structure(
         debut = time.monotonic()
         if en_cache:
             texte, jetons = en_cache
+        elif cache_seul():
+            raise ReponseAbsenteDuCache(
+                f"{agent} (tentative {tentative + 1}, répétition {repetition}) : réponse absente du cache "
+                ".cache/llm_cache.sqlite ; "
+                "mode cache seul (TESTGEN_CACHE_SEUL=1), l'API n'est pas appelée")
         else:
             texte, jetons = _appeler_api(agent, modele, systeme, conversation, schema_json, temperature)
             _cache_ecrire(cle, texte, jetons)

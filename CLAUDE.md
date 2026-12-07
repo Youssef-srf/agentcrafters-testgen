@@ -119,7 +119,13 @@ agentcrafters-testgen/
    figées dans `eval/split.json`), A à E et E-chaîne, en 3 PASSES (passe = toutes les configurations sur
    les 30 tâches ; la passe 2 commence quand la passe 1 est finie). L'analyse n'utilise que les passes complètes
    et les tâches terminées par toutes les configurations (exclusions affichées).
-10. README (architecture, commande de reproduction, résultats) et commande de démo `testgen run --task HumanEval_0 --config E`.
+10. README (architecture, commande de reproduction, résultats) et démo de soutenance.
+    Retenu (2026-12-07) : `scripts\demo.ps1` -> `eval/demo.py`, qui REJOUE deux unités des campagnes finales
+    depuis le cache seul (`TESTGEN_CACHE_SEUL=1` : réponse absente -> `ReponseAbsenteDuCache`, arrêt, aucun
+    appel à l'API, aucune clé) : E | HumanEval_29 | passe 2 (filtre : 3 tests à 6/6, 1 accepté) et
+    C | library_api | passe 1 (réparation de « déjá », 5 bugs détectés). Agents, MCP et Docker réellement
+    exécutés ; HumanEvalPack lu hors ligne (HF_HUB_OFFLINE, transmis aussi au serveur MCP par
+    `mcp_client.VARIABLES_TRANSMISES`, sans aucun secret). Traces : traces/demo/.
 
 ## Choix de conception des étapes 5 et 6
 
@@ -190,6 +196,7 @@ uv run python -m eval.metrics --campagne test_final_gemma --partie test30   # sy
 uv run python -m eval.figures --campagne test_final_gemma --partie test30   # results/figures/*.pdf, results/tables/*.tex
 uv run python -m eval.run_campaign --configs D,E --partie dev --taches HumanEval_71,HumanEval_139   # essai rapide (--taches)
 uv run pytest -m "not reseau"   # tests sans appel réel à l'API
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\demo.ps1   # démo de soutenance (cache seul, sans clé ; -Partie e|c)
 ```
 
 Identifiants vérifiés le 2026-12-06 avec `client.models.list()` (voir Stack). Profil : `$env:TESTGEN_PROFIL = "flash-lite"`.

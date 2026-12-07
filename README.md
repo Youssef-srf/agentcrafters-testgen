@@ -33,6 +33,27 @@ uv run testgen check-sandbox     # un test sur HumanEval/0 dans le conteneur : s
 uv run pytest -m "not reseau"    # tests du système, sans appel à l'API
 ```
 
+## Démo
+
+Rejoue deux unités des campagnes finales **uniquement depuis le cache** des réponses du LLM
+(`.cache/llm_cache.sqlite`) : aucune clé, aucun appel à l'API. Agents, serveur MCP et tests dans Docker
+sont réellement exécutés. Prérequis : Docker Desktop lancé, image construite (`uv run testgen build-sandbox`).
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\demo.ps1            # les deux parties
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\demo.ps1 -Partie e  # partie 1 seule
+```
+
+1. **E sur HumanEval_29** (passe 2) : plan du superviseur, intentions de l'analyste, 3 tests générés,
+   pytest x3 dans Docker, grille du critique (6/6 pour les trois), puis le filtre (du code) qui n'en garde
+   qu'un : les deux autres ne tuent aucun mutant de plus. Environ 15 s.
+2. **C sur la cible FastAPI** `library_api` (passe 1) : 2 tests faux (« déjá » au lieu de « déjà »),
+   l'erreur de pytest renvoyée au générateur, la correction au tour suivant, puis les 5 bugs injectés
+   détectés. Environ 15 min (135 mutants mutés à chaque tour, 5 tours) : à lancer avant de passer devant le jury.
+
+Si une réponse manque dans le cache (prompt modifié, autre cache), la démo s'arrête avec un message clair
+sans appeler l'API. Traces de la démo : `traces/demo/`.
+
 ## Lancer une tâche
 
 ```powershell

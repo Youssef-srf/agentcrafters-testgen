@@ -83,6 +83,19 @@ def test_cache_une_relance_ne_coute_rien(monkeypatch, isolement):
     assert [t["cache"] for t in lire_traces(isolement)] == [False, True]
 
 
+def test_cache_seul_rejoue_le_cache_et_n_appelle_jamais_l_api(monkeypatch):
+    monkeypatch.setattr(llm, "_gemini", FauxGemini(VALIDE))
+    appeler()                                          # la réponse entre dans le cache
+    monkeypatch.setenv("TESTGEN_CACHE_SEUL", "1")
+    jamais = FauxGemini()                              # toute requête à l'API échouerait (liste vide)
+    monkeypatch.setattr(llm, "_gemini", jamais)
+    assert appeler() == Reponse(nom="a", valeurs=[1])  # rejoué depuis le cache
+    with pytest.raises(llm.ReponseAbsenteDuCache, match="absente du cache"):
+        appeler(repetition=7)                          # autre empreinte : absente, et pas d'appel
+    assert jamais.conversations == []
+    assert not issubclass(llm.ReponseAbsenteDuCache, llm.ErreurSortieLLM)   # aucun agent ne l'attrape
+
+
 def test_repetition_distincte_ne_touche_pas_le_cache(monkeypatch):
     faux = FauxGemini(VALIDE, '{"nom": "b", "valeurs": [2]}')
     monkeypatch.setattr(llm, "_gemini", faux)
